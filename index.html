@@ -127,6 +127,8 @@
       font-weight: 700;
       font-size: 0.92rem;
       letter-spacing: 0.04em;
+      touch-action: none;
+      cursor: ew-resize;
     }
     .band-head button, .list-back {
       appearance: none;
@@ -163,7 +165,7 @@
       overflow: hidden;
       scroll-snap-align: start;
       min-width: 0;
-      touch-action: pan-x;
+      touch-action: none;
       padding: 3px;
       display: flex;
       align-items: flex-start;
@@ -698,6 +700,25 @@
         return (b.createdAt || 0) - (a.createdAt || 0);
       });
     }
+    function bindBandScroll(head, row) {
+      let active = false;
+      let startX = 0;
+      let startScroll = 0;
+      head.addEventListener("pointerdown", (e) => {
+        if (e.pointerType === "mouse" && e.button !== 0) return;
+        active = true;
+        startX = e.clientX;
+        startScroll = row.scrollLeft;
+        try { head.setPointerCapture(e.pointerId); } catch {}
+      });
+      head.addEventListener("pointermove", (e) => {
+        if (!active) return;
+        row.scrollLeft = startScroll - (e.clientX - startX);
+      });
+      const end = () => { active = false; };
+      head.addEventListener("pointerup", end);
+      head.addEventListener("pointercancel", end);
+    }
     function commitBandOrder(row) {
       const ids = [...row.querySelectorAll(".tile:not(.empty)")].map((el) => el.dataset.id);
       ids.forEach((id, index) => {
@@ -768,7 +789,6 @@
       }
       let startX = 0;
       let startY = 0;
-      let hold = 0;
       let dragging = false;
       let moved = false;
       let suppressClick = false;
@@ -782,14 +802,7 @@
         dragging = false;
         const sel = window.getSelection && window.getSelection();
         if (sel && sel.removeAllRanges) sel.removeAllRanges();
-        clearTimeout(hold);
-        hold = setTimeout(() => {
-          dragging = true;
-          btn.classList.add("dragging");
-          btn.style.touchAction = "none";
-          if (sel && sel.removeAllRanges) sel.removeAllRanges();
-          try { btn.setPointerCapture(e.pointerId); } catch {}
-        }, 280);
+        try { btn.setPointerCapture(e.pointerId); } catch {}
       });
       btn.addEventListener("touchmove", (e) => {
         if (dragging) e.preventDefault();
@@ -798,11 +811,12 @@
         const dx = e.clientX - startX;
         const dy = e.clientY - startY;
         if (!dragging) {
-          if (dx * dx + dy * dy > 64) {
-            clearTimeout(hold);
-            moved = true;
-          }
-          return;
+          if (Math.abs(dx) < 10 || Math.abs(dx) < Math.abs(dy)) return;
+          dragging = true;
+          moved = true;
+          btn.classList.add("dragging");
+          const sel = window.getSelection && window.getSelection();
+          if (sel && sel.removeAllRanges) sel.removeAllRanges();
         }
         const row = btn.parentElement;
         if (!row) return;
@@ -826,7 +840,6 @@
         if (e.clientX < bounds.left + 28) row.scrollLeft -= 14;
       });
       function stopDrag(e) {
-        clearTimeout(hold);
         if (!dragging) return;
         dragging = false;
         btn.classList.remove("dragging");
@@ -837,7 +850,6 @@
       }
       btn.addEventListener("pointerup", stopDrag);
       btn.addEventListener("pointercancel", () => {
-        clearTimeout(hold);
         dragging = false;
         btn.classList.remove("dragging");
         btn.style.touchAction = "";
@@ -877,6 +889,7 @@
         head.appendChild(name);
         const row = document.createElement("div");
         row.className = "band-row";
+        bindBandScroll(head, row);
         group.forEach((n) => row.appendChild(makeTile(n)));
         for (let i = group.length; i < 6; i++) {
           const empty = document.createElement("div");
