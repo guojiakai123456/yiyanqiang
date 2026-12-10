@@ -1,12 +1,12 @@
-const CACHE = "yiyanqiang-v13";
+const CACHE = "yiyanqiang-v14";
 const ASSETS = [
   "./",
   "./index.html",
   "./manifest.webmanifest",
-  "./qiangshi-180.png",
-  "./qiangshi-192.png",
-  "./qiangshi-512.png",
-  "./qiangshi-1024.png"
+  "./red-cover-180.png",
+  "./red-cover-192.png",
+  "./red-cover-512.png",
+  "./red-cover-1024.png"
 ];
 
 self.addEventListener("install", (event) => {

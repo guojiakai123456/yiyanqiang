@@ -11,9 +11,9 @@
   <meta name="description" content="打开就看见重点。开口或打字记下，提炼成色块。">
   <title>一眼墙</title>
   <link rel="manifest" href="./manifest.webmanifest">
-  <link rel="apple-touch-icon" href="./qiangshi-180.png">
-  <link rel="icon" type="image/png" sizes="192x192" href="./qiangshi-192.png">
-  <link rel="icon" type="image/png" sizes="512x512" href="./qiangshi-512.png">
+  <link rel="apple-touch-icon" href="./red-cover-180.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="./red-cover-192.png">
+  <link rel="icon" type="image/png" sizes="512x512" href="./red-cover-512.png">
   <style>
     :root {
       --paper: #f3eee6;
@@ -163,6 +163,7 @@
       overflow: hidden;
       scroll-snap-align: start;
       min-width: 0;
+      touch-action: pan-x;
       padding: 3px;
       display: flex;
       align-items: flex-start;
@@ -188,6 +189,12 @@
     }
     .tile.empty {
       background: transparent !important;
+      touch-action: pan-x;
+    }
+    .tile.dragging {
+      opacity: 0.72;
+      outline: 2px solid currentColor;
+      z-index: 3;
     }
     .list-back {
       display: block;
@@ -669,10 +676,25 @@
       return months + "个月前";
     }
     function ranked(list) {
+      const manual = list.some((n) => Number.isFinite(n.order));
       return list.slice().sort((a, b) => {
-        if (!!b.pinned !== !!a.pinned) return a.pinned ? -1 : 1;
+        if (manual) {
+          const ao = Number.isFinite(a.order) ? a.order : -1;
+          const bo = Number.isFinite(b.order) ? b.order : -1;
+          if (ao !== bo) return ao - bo;
+        } else if (!!b.pinned !== !!a.pinned) {
+          return a.pinned ? -1 : 1;
+        }
         return (b.createdAt || 0) - (a.createdAt || 0);
       });
+    }
+    function commitBandOrder(row) {
+      const ids = [...row.querySelectorAll(".tile:not(.empty)")].map((el) => el.dataset.id);
+      ids.forEach((id, index) => {
+        const note = notes.find((n) => n.id === id);
+        if (note) note.order = index;
+      });
+      persist();
     }
     function paintCats(container, selected) {
       container.querySelectorAll("button").forEach((btn) => {
@@ -723,6 +745,7 @@
       btn.className = "tile";
       btn.style.background = meta.tile;
       btn.style.color = meta.ink;
+      btn.dataset.id = n.id;
       const tag = document.createElement("div");
       tag.className = "tag";
       tag.textContent = tileLabel(n);
@@ -733,7 +756,80 @@
         pin.textContent = "顶";
         btn.appendChild(pin);
       }
-      btn.addEventListener("click", () => openSheet(n.id));
+      let startX = 0;
+      let startY = 0;
+      let hold = 0;
+      let dragging = false;
+      let moved = false;
+      let suppressClick = false;
+      btn.addEventListener("pointerdown", (e) => {
+        if (e.pointerType === "mouse" && e.button !== 0) return;
+        startX = e.clientX;
+        startY = e.clientY;
+        moved = false;
+        dragging = false;
+        clearTimeout(hold);
+        hold = setTimeout(() => {
+          dragging = true;
+          btn.classList.add("dragging");
+          try { btn.setPointerCapture(e.pointerId); } catch {}
+        }, 280);
+      });
+      btn.addEventListener("pointermove", (e) => {
+        const dx = e.clientX - startX;
+        const dy = e.clientY - startY;
+        if (!dragging) {
+          if (dx * dx + dy * dy > 64) {
+            clearTimeout(hold);
+            moved = true;
+          }
+          return;
+        }
+        const row = btn.parentElement;
+        if (!row) return;
+        const others = [...row.querySelectorAll(".tile:not(.empty)")].filter((el) => el !== btn);
+        let placed = false;
+        for (const other of others) {
+          const box = other.getBoundingClientRect();
+          if (e.clientX < box.left + box.width / 2) {
+            row.insertBefore(btn, other);
+            placed = true;
+            break;
+          }
+        }
+        if (!placed) {
+          const empty = row.querySelector(".tile.empty");
+          if (empty) row.insertBefore(btn, empty);
+          else row.appendChild(btn);
+        }
+        const bounds = row.getBoundingClientRect();
+        if (e.clientX > bounds.right - 28) row.scrollLeft += 14;
+        if (e.clientX < bounds.left + 28) row.scrollLeft -= 14;
+      });
+      function stopDrag(e) {
+        clearTimeout(hold);
+        if (!dragging) return;
+        dragging = false;
+        btn.classList.remove("dragging");
+        suppressClick = true;
+        if (btn.parentElement) commitBandOrder(btn.parentElement);
+        if (e) e.preventDefault();
+      }
+      btn.addEventListener("pointerup", stopDrag);
+      btn.addEventListener("pointercancel", () => {
+        clearTimeout(hold);
+        dragging = false;
+        btn.classList.remove("dragging");
+      });
+      btn.addEventListener("click", (e) => {
+        if (suppressClick || moved) {
+          e.preventDefault();
+          e.stopPropagation();
+          suppressClick = false;
+          return;
+        }
+        openSheet(n.id);
+      });
       return btn;
     }
     function render() {
