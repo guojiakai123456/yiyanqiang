@@ -141,6 +141,7 @@
       cursor: pointer;
     }
     .band-row {
+      position: relative;
       flex: 1;
       min-height: 0;
       display: flex;
@@ -149,7 +150,12 @@
       overflow-y: hidden;
       scroll-snap-type: x proximity;
       -webkit-overflow-scrolling: touch;
+      overscroll-behavior-x: none;
       scrollbar-width: none;
+    }
+    .band-row.reordering {
+      scroll-snap-type: none;
+      touch-action: none;
     }
     .band-row::-webkit-scrollbar { display: none; }
     .tile {
@@ -174,6 +180,8 @@
       -webkit-user-select: none;
       user-select: none;
       -webkit-touch-callout: none;
+      -webkit-user-drag: none;
+      transition: transform 220ms cubic-bezier(0.22, 0.9, 0.24, 1);
     }
     .tile .tag {
       width: 100%;
@@ -203,10 +211,27 @@
       background: transparent !important;
       touch-action: pan-x;
     }
-    .tile.dragging {
-      opacity: 0.72;
-      outline: 2px solid currentColor;
-      z-index: 3;
+    .tile.slot {
+      background: transparent !important;
+      box-shadow: none !important;
+      pointer-events: none;
+    }
+    .tile.dragging-source {
+      position: absolute !important;
+      visibility: hidden !important;
+      pointer-events: none !important;
+      margin: 0 !important;
+    }
+    .tile.lifted {
+      position: fixed;
+      z-index: 6;
+      margin: 0;
+      overflow: visible;
+      pointer-events: none;
+      transition: none;
+      transform-origin: center center;
+      box-shadow: 0 18px 40px rgba(20, 16, 12, 0.38), 0 6px 14px rgba(20, 16, 12, 0.22);
+      will-change: transform;
     }
     .list-back {
       display: block;
@@ -720,12 +745,230 @@
       head.addEventListener("pointercancel", end);
     }
     function commitBandOrder(row) {
-      const ids = [...row.querySelectorAll(".tile:not(.empty)")].map((el) => el.dataset.id);
+      const ids = [...row.querySelectorAll(".tile:not(.empty):not(.slot):not(.dragging-source)")]
+        .map((el) => el.dataset.id)
+        .filter(Boolean);
       ids.forEach((id, index) => {
         const note = notes.find((n) => n.id === id);
         if (note) note.order = index;
       });
       persist();
+    }
+    // iPhone Safari, including a home-screen web app, has no Vibration API.
+    // navigator.vibrate only does anything in Chromium on Android.
+    function pickupHaptic() {
+      try {
+        if (typeof navigator.vibrate === "function") navigator.vibrate(12);
+      } catch (err) {}
+    }
+    let tileDrag = null;
+    function disarmDragListeners() {
+      window.removeEventListener("touchmove", onDragTouchMove);
+      window.removeEventListener("touchend", onDragTouchEnd);
+      window.removeEventListener("touchcancel", onDragTouchEnd);
+      window.removeEventListener("pointermove", onDragPointerMove);
+      window.removeEventListener("pointerup", onDragPointerUp);
+      window.removeEventListener("pointercancel", onDragPointerUp);
+    }
+    function onDragTouchMove(e) {
+      if (!tileDrag || tileDrag.pointerType !== "touch") return;
+      if (e.cancelable) e.preventDefault();
+      const t = e.touches[0];
+      if (t) onDragMove(t.clientX, t.clientY);
+    }
+    function onDragTouchEnd(e) {
+      if (!tileDrag || tileDrag.pointerType !== "touch") return;
+      if (tileDrag.lifted && e.cancelable) e.preventDefault();
+      finishTileDrag();
+    }
+    function onDragPointerMove(e) {
+      if (!tileDrag || tileDrag.pointerType !== "mouse") return;
+      if (e.pointerId !== tileDrag.pointerId) return;
+      e.preventDefault();
+      onDragMove(e.clientX, e.clientY);
+    }
+    function onDragPointerUp(e) {
+      if (!tileDrag || tileDrag.pointerType !== "mouse") return;
+      if (e.pointerId !== tileDrag.pointerId) return;
+      finishTileDrag();
+    }
+    function onDragMove(x, y) {
+      const d = tileDrag;
+      if (!d || d.finishing) return;
+      d.lastX = x;
+      d.lastY = y;
+      if (!d.lifted) {
+        if (Math.hypot(x - d.startX, y - d.startY) < 8) return;
+        liftTile(d);
+      }
+      placeDraggedTile(d);
+    }
+    function liftTile(d) {
+      const btn = d.btn;
+      const row = d.row;
+      const rect = btn.getBoundingClientRect();
+      const holdLeft = btn.offsetLeft;
+      const holdTop = btn.offsetTop;
+      const holdWidth = btn.offsetWidth;
+      const holdHeight = btn.offsetHeight;
+      const placeholder = document.createElement("div");
+      placeholder.className = "tile slot";
+      placeholder.setAttribute("aria-hidden", "true");
+      row.insertBefore(placeholder, btn);
+      btn.style.left = holdLeft + "px";
+      btn.style.top = holdTop + "px";
+      btn.style.width = holdWidth + "px";
+      btn.style.height = holdHeight + "px";
+      btn.classList.add("dragging-source");
+      const ghost = btn.cloneNode(true);
+      ghost.classList.remove("dragging-source");
+      ghost.classList.add("lifted");
+      ghost.removeAttribute("data-id");
+      ghost.setAttribute("aria-hidden", "true");
+      ghost.tabIndex = -1;
+      ghost.style.left = rect.left + "px";
+      ghost.style.top = rect.top + "px";
+      ghost.style.width = rect.width + "px";
+      ghost.style.height = rect.height + "px";
+      document.body.appendChild(ghost);
+      row.classList.add("reordering");
+      d.placeholder = placeholder;
+      d.ghost = ghost;
+      d.originLeft = rect.left;
+      d.originTop = rect.top;
+      d.lifted = true;
+      btn._suppressClick = true;
+      swallowClick = true;
+      const slots = [...row.querySelectorAll(".tile:not(.empty):not(.dragging-source)")];
+      d.mids = slots.map((el) => el.offsetLeft + el.offsetWidth / 2);
+      pickupHaptic();
+      placeDraggedTile(d);
+      d.raf = requestAnimationFrame(dragFrame);
+    }
+    function placeDraggedTile(d) {
+      const dx = d.lastX - d.startX;
+      const dy = d.lastY - d.startY;
+      d.ghost.style.transform = "translate3d(" + dx + "px, " + dy + "px, 0) scale(1.1)";
+      const ghostBox = d.ghost.getBoundingClientRect();
+      const rowBox = d.row.getBoundingClientRect();
+      const center = ghostBox.left + ghostBox.width / 2 - rowBox.left + d.row.scrollLeft;
+      let index = d.mids.length - 1;
+      for (let i = 0; i < d.mids.length; i++) {
+        if (center < d.mids[i]) {
+          index = i;
+          break;
+        }
+      }
+      const items = [...d.row.querySelectorAll(".tile:not(.empty):not(.dragging-source)")];
+      if (items.indexOf(d.placeholder) === index) return;
+      const others = items.filter((el) => el !== d.placeholder);
+      const before = new Map(others.map((el) => [el, el.getBoundingClientRect().left]));
+      const ref = others[index] || d.row.querySelector(".tile.empty");
+      if (ref) d.row.insertBefore(d.placeholder, ref);
+      else d.row.appendChild(d.placeholder);
+      others.forEach((el) => {
+        const shift = before.get(el) - el.getBoundingClientRect().left;
+        if (Math.abs(shift) < 0.5) return;
+        el.style.transition = "none";
+        el.style.transform = "translate3d(" + shift + "px, 0, 0)";
+        void el.offsetWidth;
+        el.style.transition = "transform 220ms cubic-bezier(0.22, 0.9, 0.24, 1)";
+        el.style.transform = "translate3d(0, 0, 0)";
+      });
+    }
+    function dragFrame() {
+      const d = tileDrag;
+      if (!d || d.finishing || !d.lifted) return;
+      const bounds = d.row.getBoundingClientRect();
+      let delta = 0;
+      if (d.lastX < bounds.left + 36) delta = -10;
+      else if (d.lastX > bounds.right - 36) delta = 10;
+      if (delta) {
+        d.row.scrollLeft += delta;
+        placeDraggedTile(d);
+      }
+      d.raf = requestAnimationFrame(dragFrame);
+    }
+    function finishTileDrag() {
+      const d = tileDrag;
+      if (!d || d.finishing) return;
+      d.finishing = true;
+      disarmDragListeners();
+      if (d.raf) cancelAnimationFrame(d.raf);
+      if (!d.lifted) {
+        tileDrag = null;
+        return;
+      }
+      const dest = d.placeholder.getBoundingClientRect();
+      const ghost = d.ghost;
+      const visual = ghost.getBoundingClientRect();
+      ghost.style.transition = "none";
+      ghost.style.transform = "none";
+      ghost.style.left = visual.left + "px";
+      ghost.style.top = visual.top + "px";
+      ghost.style.width = visual.width + "px";
+      ghost.style.height = visual.height + "px";
+      void ghost.offsetWidth;
+      ghost.style.transition = "left 200ms cubic-bezier(0.22, 0.9, 0.24, 1), top 200ms cubic-bezier(0.22, 0.9, 0.24, 1), width 200ms cubic-bezier(0.22, 0.9, 0.24, 1), height 200ms cubic-bezier(0.22, 0.9, 0.24, 1)";
+      ghost.style.left = dest.left + "px";
+      ghost.style.top = dest.top + "px";
+      ghost.style.width = dest.width + "px";
+      ghost.style.height = dest.height + "px";
+      window.setTimeout(() => settleTileDrag(d), 230);
+    }
+    function settleTileDrag(d) {
+      const btn = d.btn;
+      const row = d.row;
+      if (d.placeholder && d.placeholder.parentNode === row) {
+        row.insertBefore(btn, d.placeholder);
+        d.placeholder.remove();
+      }
+      btn.classList.remove("dragging-source");
+      btn.style.left = "";
+      btn.style.top = "";
+      btn.style.width = "";
+      btn.style.height = "";
+      if (d.ghost && d.ghost.parentNode) d.ghost.remove();
+      row.classList.remove("reordering");
+      [...row.querySelectorAll(".tile")].forEach((el) => {
+        el.style.transition = "none";
+        el.style.transform = "";
+      });
+      void row.offsetWidth;
+      [...row.querySelectorAll(".tile")].forEach((el) => {
+        el.style.transition = "";
+      });
+      commitBandOrder(row);
+      if (tileDrag === d) tileDrag = null;
+    }
+    let swallowClick = false;
+    document.addEventListener("click", (e) => {
+      if (!swallowClick) return;
+      swallowClick = false;
+      e.preventDefault();
+      e.stopPropagation();
+    }, true);
+    function beginTileGesture(btn, x, y, pointerType, pointerId) {
+      if (tileDrag) return false;
+      const row = btn.closest(".band-row");
+      if (!row) return false;
+      btn._suppressClick = false;
+      swallowClick = false;
+      const sel = window.getSelection && window.getSelection();
+      if (sel && sel.removeAllRanges) sel.removeAllRanges();
+      tileDrag = {
+        btn,
+        row,
+        pointerType,
+        pointerId,
+        startX: x,
+        startY: y,
+        lastX: x,
+        lastY: y,
+        lifted: false,
+        finishing: false
+      };
+      return true;
     }
     function paintCats(container, selected) {
       container.querySelectorAll("button").forEach((btn) => {
@@ -787,78 +1030,31 @@
         pin.textContent = "顶";
         btn.appendChild(pin);
       }
-      let startX = 0;
-      let startY = 0;
-      let dragging = false;
-      let moved = false;
-      let suppressClick = false;
       btn.addEventListener("selectstart", (e) => e.preventDefault());
       btn.addEventListener("contextmenu", (e) => e.preventDefault());
+      btn.addEventListener("dragstart", (e) => e.preventDefault());
+      btn.addEventListener("touchstart", (e) => {
+        if (e.touches.length !== 1) return;
+        const t = e.touches[0];
+        if (!beginTileGesture(btn, t.clientX, t.clientY, "touch", null)) return;
+        window.addEventListener("touchmove", onDragTouchMove, { passive: false });
+        window.addEventListener("touchend", onDragTouchEnd);
+        window.addEventListener("touchcancel", onDragTouchEnd);
+      }, { passive: true });
       btn.addEventListener("pointerdown", (e) => {
-        if (e.pointerType === "mouse" && e.button !== 0) return;
-        startX = e.clientX;
-        startY = e.clientY;
-        moved = false;
-        dragging = false;
-        const sel = window.getSelection && window.getSelection();
-        if (sel && sel.removeAllRanges) sel.removeAllRanges();
-        try { btn.setPointerCapture(e.pointerId); } catch {}
-      });
-      btn.addEventListener("touchmove", (e) => {
-        if (dragging) e.preventDefault();
-      }, { passive: false });
-      btn.addEventListener("pointermove", (e) => {
-        const dx = e.clientX - startX;
-        const dy = e.clientY - startY;
-        if (!dragging) {
-          if (Math.abs(dx) < 10 || Math.abs(dx) < Math.abs(dy)) return;
-          dragging = true;
-          moved = true;
-          btn.classList.add("dragging");
-          const sel = window.getSelection && window.getSelection();
-          if (sel && sel.removeAllRanges) sel.removeAllRanges();
-        }
-        const row = btn.parentElement;
-        if (!row) return;
-        const others = [...row.querySelectorAll(".tile:not(.empty)")].filter((el) => el !== btn);
-        let placed = false;
-        for (const other of others) {
-          const box = other.getBoundingClientRect();
-          if (e.clientX < box.left + box.width / 2) {
-            row.insertBefore(btn, other);
-            placed = true;
-            break;
-          }
-        }
-        if (!placed) {
-          const empty = row.querySelector(".tile.empty");
-          if (empty) row.insertBefore(btn, empty);
-          else row.appendChild(btn);
-        }
-        const bounds = row.getBoundingClientRect();
-        if (e.clientX > bounds.right - 28) row.scrollLeft += 14;
-        if (e.clientX < bounds.left + 28) row.scrollLeft -= 14;
-      });
-      function stopDrag(e) {
-        if (!dragging) return;
-        dragging = false;
-        btn.classList.remove("dragging");
-        btn.style.touchAction = "";
-        suppressClick = true;
-        if (btn.parentElement) commitBandOrder(btn.parentElement);
-        if (e) e.preventDefault();
-      }
-      btn.addEventListener("pointerup", stopDrag);
-      btn.addEventListener("pointercancel", () => {
-        dragging = false;
-        btn.classList.remove("dragging");
-        btn.style.touchAction = "";
+        if (e.pointerType === "touch") return;
+        if (e.button !== 0) return;
+        if (!beginTileGesture(btn, e.clientX, e.clientY, "mouse", e.pointerId)) return;
+        window.addEventListener("pointermove", onDragPointerMove);
+        window.addEventListener("pointerup", onDragPointerUp);
+        window.addEventListener("pointercancel", onDragPointerUp);
+        try { btn.setPointerCapture(e.pointerId); } catch (err) {}
       });
       btn.addEventListener("click", (e) => {
-        if (suppressClick || moved) {
+        if (btn._suppressClick) {
           e.preventDefault();
           e.stopPropagation();
-          suppressClick = false;
+          btn._suppressClick = false;
           return;
         }
         openSheet(n.id);
