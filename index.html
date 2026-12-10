@@ -169,6 +169,9 @@
       align-items: flex-start;
       text-align: left;
       cursor: pointer;
+      -webkit-user-select: none;
+      user-select: none;
+      -webkit-touch-callout: none;
     }
     .tile .tag {
       width: 100%;
@@ -178,6 +181,10 @@
       line-height: 1.08;
       letter-spacing: 0;
       word-break: break-all;
+      pointer-events: none;
+      -webkit-user-select: none;
+      user-select: none;
+      -webkit-touch-callout: none;
     }
     .tile .pin {
       position: absolute;
@@ -186,6 +193,9 @@
       font-size: 9px;
       line-height: 1;
       opacity: 0.85;
+      pointer-events: none;
+      -webkit-user-select: none;
+      user-select: none;
     }
     .tile.empty {
       background: transparent !important;
@@ -762,19 +772,28 @@
       let dragging = false;
       let moved = false;
       let suppressClick = false;
+      btn.addEventListener("selectstart", (e) => e.preventDefault());
+      btn.addEventListener("contextmenu", (e) => e.preventDefault());
       btn.addEventListener("pointerdown", (e) => {
         if (e.pointerType === "mouse" && e.button !== 0) return;
         startX = e.clientX;
         startY = e.clientY;
         moved = false;
         dragging = false;
+        const sel = window.getSelection && window.getSelection();
+        if (sel && sel.removeAllRanges) sel.removeAllRanges();
         clearTimeout(hold);
         hold = setTimeout(() => {
           dragging = true;
           btn.classList.add("dragging");
+          btn.style.touchAction = "none";
+          if (sel && sel.removeAllRanges) sel.removeAllRanges();
           try { btn.setPointerCapture(e.pointerId); } catch {}
         }, 280);
       });
+      btn.addEventListener("touchmove", (e) => {
+        if (dragging) e.preventDefault();
+      }, { passive: false });
       btn.addEventListener("pointermove", (e) => {
         const dx = e.clientX - startX;
         const dy = e.clientY - startY;
@@ -811,6 +830,7 @@
         if (!dragging) return;
         dragging = false;
         btn.classList.remove("dragging");
+        btn.style.touchAction = "";
         suppressClick = true;
         if (btn.parentElement) commitBandOrder(btn.parentElement);
         if (e) e.preventDefault();
@@ -820,6 +840,7 @@
         clearTimeout(hold);
         dragging = false;
         btn.classList.remove("dragging");
+        btn.style.touchAction = "";
       });
       btn.addEventListener("click", (e) => {
         if (suppressClick || moved) {
