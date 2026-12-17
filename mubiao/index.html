@@ -286,12 +286,25 @@
     }
     .dock {
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
       gap: 8px;
       padding: 8px 12px calc(10px + var(--safe-b));
       border-top: 1px solid var(--line);
       background: color-mix(in srgb, var(--bar) 92%, transparent);
     }
+    .delete-hint {
+      display: none;
+      flex: 1 0 100%;
+      order: -1;
+      margin: 0;
+      padding: 0 4px 2px;
+      text-align: center;
+      color: var(--muted);
+      font-size: 0.75rem;
+      line-height: 1.35;
+    }
+    .dock.deleting .delete-hint { display: block; }
     .tabs {
       flex: 1;
       min-width: 0;
@@ -303,10 +316,15 @@
       scrollbar-width: none;
     }
     .tabs::-webkit-scrollbar { display: none; }
-    .tab {
+    .tab-wrap {
+      position: relative;
       flex: 0 0 auto;
-      scroll-snap-align: start;
       max-width: 52vw;
+      scroll-snap-align: start;
+    }
+    .tab {
+      display: block;
+      max-width: 100%;
       appearance: none;
       border: 2px solid transparent;
       border-radius: 999px;
@@ -318,8 +336,47 @@
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
+      -webkit-user-select: none;
+      user-select: none;
+      -webkit-touch-callout: none;
+      touch-action: manipulation;
+    }
+    .tab-label {
+      display: block;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
     .tab.on { border-color: var(--ink); }
+    .dock.deleting:not(.solo) .tab { padding-left: 34px; }
+    .tab-delete {
+      display: none;
+      position: absolute;
+      z-index: 2;
+      left: 4px;
+      top: 50%;
+      width: 26px;
+      height: 26px;
+      margin: 0;
+      padding: 0;
+      border: 0;
+      border-radius: 50%;
+      transform: translateY(-50%);
+      background: #fffaf3;
+      color: #C0392B;
+      box-shadow: 0 0 0 1.5px rgba(26, 23, 20, 0.28);
+      font: inherit;
+      font-size: 1rem;
+      font-weight: 800;
+      line-height: 1;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      -webkit-user-select: none;
+      user-select: none;
+      -webkit-touch-callout: none;
+      touch-action: manipulation;
+    }
+    .dock.deleting:not(.solo) .tab-delete { display: flex; }
     .add-tab {
       flex: 0 0 44px;
       width: 44px;
@@ -409,6 +466,12 @@
       border-color: var(--ink);
       font-weight: 650;
     }
+    .actions .danger {
+      background: #C0392B;
+      color: #fffaf3;
+      border-color: #C0392B;
+      font-weight: 650;
+    }
     .menu {
       position: fixed;
       inset: 0;
@@ -462,7 +525,8 @@
     <p id="detailPage"></p>
     <textarea id="detailText" aria-label="详细内容"></textarea>
   </div>
-  <nav class="dock" aria-label="页面">
+  <nav class="dock" id="dock" aria-label="页面">
+    <p class="delete-hint" id="deleteHint">点 × 删除这一页，点空白处取消</p>
     <div class="tabs" id="tabs"></div>
     <button class="add-tab" id="addBtn" type="button" aria-label="添加一页">+</button>
   </nav>
@@ -475,6 +539,14 @@
     <div class="actions">
       <button type="button" id="cancelAdd">取消</button>
       <button type="button" class="primary" id="createPage">添加</button>
+    </div>
+  </div>
+  <div class="sheet" id="deleteSheet" role="dialog" aria-modal="true" aria-labelledby="deleteHeading">
+    <h2 id="deleteHeading">删除这一页</h2>
+    <p class="hint" id="deleteCopy"></p>
+    <div class="actions">
+      <button type="button" id="cancelDelete">取消</button>
+      <button type="button" class="danger" id="confirmDelete">删除</button>
     </div>
   </div>
 
@@ -583,6 +655,7 @@
       const tomorrow = makeTomorrowPage();
       return {
         activeId: tomorrow.id,
+        tomorrowDismissed: false,
         pages: [
           tomorrow,
           makePage({ title: "喜悦地库洗车", color: "#C0392B", ink: "#fffaf3" })
@@ -590,12 +663,18 @@
       };
     }
     // Insert the ranked page at the left without reordering the pages already saved.
+    // A page the user deleted stays gone: tomorrowDismissed blocks the insert.
     function ensureTomorrow(state) {
       let changed = false;
       const idx = state.pages.findIndex((p) => p && (p.id === TOMORROW_ID || p.kind === "ranked"));
       if (idx === -1) {
+        if (state.tomorrowDismissed) return false;
         state.pages.unshift(makeTomorrowPage());
         return true;
+      }
+      if (state.tomorrowDismissed) {
+        state.tomorrowDismissed = false;
+        changed = true;
       }
       const page = state.pages[idx];
       if (page.kind !== "ranked") {
@@ -635,7 +714,7 @@
         const pages = Array.isArray(data.pages) ? data.pages.map((p) => makePage(p)) : [];
         if (!pages.length) return defaultState();
         const activeId = pages.some((p) => p.id === data.activeId) ? data.activeId : pages[0].id;
-        const next = { activeId, pages };
+        const next = { activeId, pages, tomorrowDismissed: data.tomorrowDismissed === true };
         if (ensureTomorrow(next)) migrated = true;
         return next;
       } catch {
@@ -774,23 +853,122 @@
         });
       });
     }
+    let deleteMode = false;
+    let blockNextTabClick = false;
+    const HOLD_MS = 480;
+    function syncDeleteChrome() {
+      const dock = document.getElementById("dock");
+      const hint = document.getElementById("deleteHint");
+      dock.classList.toggle("deleting", deleteMode);
+      dock.classList.toggle("solo", state.pages.length <= 1);
+      if (state.pages.length <= 1) hint.textContent = "只剩这一页，不能删除。点空白处取消";
+      else hint.textContent = "点 × 删除这一页，点空白处取消";
+    }
+    function setDeleteMode(on) {
+      deleteMode = !!on;
+      syncDeleteChrome();
+    }
+    function bindTabHold(btn) {
+      let timer = null;
+      let startX = 0;
+      let startY = 0;
+      let moved = false;
+      function clearTimer() {
+        if (timer) { clearTimeout(timer); timer = null; }
+      }
+      function arm(x, y) {
+        clearTimer();
+        blockNextTabClick = false;
+        moved = false;
+        startX = x;
+        startY = y;
+        timer = setTimeout(() => {
+          timer = null;
+          if (moved) return;
+          blockNextTabClick = true;
+          setDeleteMode(!deleteMode);
+        }, HOLD_MS);
+      }
+      function noteMove(x, y) {
+        if (Math.hypot(x - startX, y - startY) > 12) {
+          moved = true;
+          clearTimer();
+        }
+      }
+      btn.addEventListener("contextmenu", (e) => e.preventDefault());
+      btn.addEventListener("selectstart", (e) => e.preventDefault());
+      btn.addEventListener("touchstart", (e) => {
+        if (e.touches.length !== 1) return;
+        const t = e.touches[0];
+        arm(t.clientX, t.clientY);
+      }, { passive: true });
+      btn.addEventListener("touchmove", (e) => {
+        const t = e.touches[0];
+        if (t) noteMove(t.clientX, t.clientY);
+      }, { passive: true });
+      btn.addEventListener("touchend", (e) => {
+        const fired = blockNextTabClick && !moved;
+        clearTimer();
+        if (fired && e.cancelable) e.preventDefault();
+      }, { passive: false });
+      btn.addEventListener("touchcancel", clearTimer);
+      btn.addEventListener("pointerdown", (e) => {
+        if (e.pointerType === "touch") return;
+        if (e.button !== 0) return;
+        arm(e.clientX, e.clientY);
+      });
+      btn.addEventListener("pointermove", (e) => {
+        if (e.pointerType === "touch") return;
+        noteMove(e.clientX, e.clientY);
+      });
+      const endPointer = (e) => {
+        if (e.pointerType === "touch") return;
+        clearTimer();
+      };
+      btn.addEventListener("pointerup", endPointer);
+      btn.addEventListener("pointercancel", endPointer);
+    }
     function paintTabs(page) {
       tabs.innerHTML = "";
       state.pages.forEach((p) => {
+        const wrap = document.createElement("div");
+        wrap.className = "tab-wrap";
         const btn = document.createElement("button");
         btn.type = "button";
         btn.className = "tab" + (p.id === page.id ? " on" : "");
-        btn.textContent = p.title || "未命名";
         btn.style.background = p.color;
         btn.style.color = p.ink;
+        const label = document.createElement("span");
+        label.className = "tab-label";
+        label.textContent = p.title || "未命名";
+        btn.appendChild(label);
+        const remove = document.createElement("button");
+        remove.type = "button";
+        remove.className = "tab-delete";
+        remove.textContent = "×";
+        remove.setAttribute("aria-label", "删除「" + (p.title || "未命名") + "」");
+        remove.addEventListener("click", (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          askDelete(p.id);
+        });
         btn.addEventListener("click", () => {
+          if (blockNextTabClick) {
+            blockNextTabClick = false;
+            return;
+          }
+          if (deleteMode) setDeleteMode(false);
           state.activeId = p.id;
           save();
           paint();
           btn.scrollIntoView({ inline: "center", block: "nearest" });
         });
-        tabs.appendChild(btn);
+        bindTabHold(btn);
+        wrap.appendChild(btn);
+        wrap.appendChild(remove);
+        tabs.appendChild(wrap);
       });
+      syncDeleteChrome();
       const active = tabs.querySelector(".tab.on");
       if (active) active.scrollIntoView({ inline: "center", block: "nearest" });
     }
@@ -1078,7 +1256,7 @@
     titleInput.addEventListener("input", () => {
       current().title = titleInput.value;
       save();
-      const active = tabs.querySelector(".tab.on");
+      const active = tabs.querySelector(".tab.on .tab-label");
       if (active) active.textContent = titleInput.value || "未命名";
     });
 
@@ -1100,6 +1278,8 @@
     }, { passive: true });
 
     function openAdd() {
+      setDeleteMode(false);
+      closeDeleteConfirm();
       document.getElementById("newTitle").value = "";
       newColor = COLORS[state.pages.length % COLORS.length].hex;
       paintColors();
@@ -1108,8 +1288,42 @@
       document.getElementById("newTitle").focus();
     }
     function closeAdd() {
-      mask.classList.remove("open");
       addSheet.classList.remove("open");
+      if (!deleteSheet.classList.contains("open")) mask.classList.remove("open");
+    }
+    let pendingDeleteId = null;
+    const deleteSheet = document.getElementById("deleteSheet");
+    function askDelete(id) {
+      if (state.pages.length <= 1) {
+        setDeleteMode(true);
+        return;
+      }
+      const page = state.pages.find((p) => p.id === id);
+      if (!page) return;
+      pendingDeleteId = id;
+      document.getElementById("deleteCopy").textContent = "删除「" + (page.title || "未命名") + "」？这一页里写的字会一起去掉。";
+      mask.classList.add("open");
+      deleteSheet.classList.add("open");
+    }
+    function closeDeleteConfirm() {
+      pendingDeleteId = null;
+      deleteSheet.classList.remove("open");
+      if (!addSheet.classList.contains("open")) mask.classList.remove("open");
+    }
+    function removePage(id) {
+      if (state.pages.length <= 1) return;
+      const idx = state.pages.findIndex((p) => p.id === id);
+      if (idx < 0) return;
+      const page = state.pages[idx];
+      if (page.id === TOMORROW_ID || page.kind === "ranked") state.tomorrowDismissed = true;
+      state.pages.splice(idx, 1);
+      if (!state.pages.some((p) => p.id === state.activeId)) {
+        state.activeId = state.pages[Math.max(0, idx - 1)].id;
+      }
+      if (state.pages.length <= 1) setDeleteMode(false);
+      save();
+      boardMode = "";
+      paint();
     }
     function paintColors() {
       const box = document.getElementById("colorChoices");
@@ -1129,7 +1343,23 @@
     }
     document.getElementById("addBtn").addEventListener("click", openAdd);
     document.getElementById("cancelAdd").addEventListener("click", closeAdd);
-    mask.addEventListener("click", closeAdd);
+    document.getElementById("cancelDelete").addEventListener("click", closeDeleteConfirm);
+    document.getElementById("confirmDelete").addEventListener("click", () => {
+      const id = pendingDeleteId;
+      closeDeleteConfirm();
+      if (id) removePage(id);
+    });
+    mask.addEventListener("click", () => {
+      closeAdd();
+      closeDeleteConfirm();
+    });
+    document.addEventListener("pointerdown", (e) => {
+      if (!deleteMode) return;
+      const origin = e.target && e.target.nodeType === 1 ? e.target : (e.target && e.target.parentElement);
+      if (!origin) return;
+      if (origin.closest(".tab, .tab-delete, #addBtn, #deleteSheet, #mask, #addSheet")) return;
+      setDeleteMode(false);
+    });
     document.getElementById("createPage").addEventListener("click", () => {
       const page = makePage({
         title: document.getElementById("newTitle").value.trim() || "新的一页",
@@ -1262,6 +1492,7 @@
           state.pages.push(p);
         }
       });
+      if (pages.some((p) => p.id === TOMORROW_ID || p.kind === "ranked")) state.tomorrowDismissed = false;
       ensureTomorrow(state);
       if (!state.pages.some((p) => p.id === state.activeId)) state.activeId = state.pages[0].id;
       save();
