@@ -305,7 +305,30 @@
       line-height: 1.35;
     }
     .dock.deleting .delete-hint { display: block; }
+    .tab-pin {
+      flex: 0 1 auto;
+      min-width: 0;
+      max-width: 46vw;
+    }
+    .tab-pin[hidden] { display: none !important; }
+    .tab-bar {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .tab-bar[hidden] { display: none !important; }
+    .tab-divider {
+      flex: 0 0 2px;
+      width: 2px;
+      height: 28px;
+      border-radius: 2px;
+      background: rgba(26, 23, 20, 0.55);
+    }
+    .tab-bar:not(.with-pin) .tab-divider { display: none; }
     .tabs {
+      position: relative;
       flex: 1;
       min-width: 0;
       display: flex;
@@ -313,7 +336,12 @@
       overflow-x: auto;
       scroll-snap-type: x proximity;
       -webkit-overflow-scrolling: touch;
+      overscroll-behavior-x: contain;
       scrollbar-width: none;
+    }
+    .tabs.reordering {
+      scroll-snap-type: none;
+      touch-action: none;
     }
     .tabs::-webkit-scrollbar { display: none; }
     .tab-wrap {
@@ -347,6 +375,26 @@
       text-overflow: ellipsis;
     }
     .tab.on { border-color: var(--ink); }
+    .tab-wrap.reorderable .tab { touch-action: none; }
+    .tab-wrap.dragging-source {
+      position: absolute !important;
+      visibility: hidden !important;
+      pointer-events: none !important;
+      margin: 0 !important;
+    }
+    .tab-wrap.slot {
+      pointer-events: none;
+      border-radius: 999px;
+      box-shadow: inset 0 0 0 1.5px rgba(26, 23, 20, 0.35);
+    }
+    .tab-wrap.lifted {
+      position: fixed;
+      z-index: 40;
+      margin: 0;
+      pointer-events: none;
+      transition: none;
+      filter: drop-shadow(0 12px 22px rgba(20, 16, 12, 0.28));
+    }
     .dock.deleting:not(.solo) .tab { padding-left: 34px; }
     .tab-delete {
       display: none;
@@ -527,7 +575,11 @@
   </div>
   <nav class="dock" id="dock" aria-label="页面">
     <p class="delete-hint" id="deleteHint">点 × 删除这一页，点空白处取消</p>
-    <div class="tabs" id="tabs"></div>
+    <div class="tab-pin" id="tabPin"></div>
+    <div class="tab-bar" id="tabBar">
+      <div class="tab-divider" aria-hidden="true"></div>
+      <div class="tabs" id="tabs"></div>
+    </div>
     <button class="add-tab" id="addBtn" type="button" aria-label="添加一页">+</button>
   </nav>
 
@@ -876,7 +928,10 @@
       deleteMode = !!on;
       syncDeleteChrome();
     }
-    function bindTabHold(btn) {
+    function isFixedPage(p) {
+      return !!(p && (p.id === TOMORROW_ID || p.kind === "ranked"));
+    }
+    function bindTabHold(btn, wrap, reorderable) {
       let timer = null;
       let startX = 0;
       let startY = 0;
@@ -892,13 +947,22 @@
         startY = y;
         timer = setTimeout(() => {
           timer = null;
-          if (moved) return;
+          if (moved || tabDrag) return;
           blockNextTabClick = true;
           setDeleteMode(!deleteMode);
         }, HOLD_MS);
       }
-      function noteMove(x, y) {
-        if (Math.hypot(x - startX, y - startY) > 12) {
+      function noteMove(x, y, pointerType, pointerId) {
+        const dx = x - startX;
+        const dy = y - startY;
+        if (reorderable && !deleteMode && !tabDrag && Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy) + 2) {
+          moved = true;
+          clearTimer();
+          blockNextTabClick = true;
+          startTabDrag(wrap, x, y, pointerType, pointerId, startX, startY);
+          return;
+        }
+        if (Math.hypot(dx, dy) > 12) {
           moved = true;
           clearTimer();
         }
@@ -912,7 +976,7 @@
       }, { passive: true });
       btn.addEventListener("touchmove", (e) => {
         const t = e.touches[0];
-        if (t) noteMove(t.clientX, t.clientY);
+        if (t) noteMove(t.clientX, t.clientY, "touch", null);
       }, { passive: true });
       btn.addEventListener("touchend", (e) => {
         const fired = blockNextTabClick && !moved;
@@ -927,7 +991,7 @@
       });
       btn.addEventListener("pointermove", (e) => {
         if (e.pointerType === "touch") return;
-        noteMove(e.clientX, e.clientY);
+        noteMove(e.clientX, e.clientY, "mouse", e.pointerId);
       });
       const endPointer = (e) => {
         if (e.pointerType === "touch") return;
@@ -936,49 +1000,268 @@
       btn.addEventListener("pointerup", endPointer);
       btn.addEventListener("pointercancel", endPointer);
     }
-    function paintTabs(page) {
-      tabs.innerHTML = "";
-      state.pages.forEach((p) => {
-        const wrap = document.createElement("div");
-        wrap.className = "tab-wrap";
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.className = "tab" + (p.id === page.id ? " on" : "");
-        btn.style.background = p.color;
-        btn.style.color = p.ink;
-        const label = document.createElement("span");
-        label.className = "tab-label";
-        label.textContent = p.title || "未命名";
-        btn.appendChild(label);
-        const remove = document.createElement("button");
-        remove.type = "button";
-        remove.className = "tab-delete";
-        remove.textContent = "×";
-        remove.setAttribute("aria-label", "删除「" + (p.title || "未命名") + "」");
-        remove.addEventListener("click", (e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          askDelete(p.id);
-        });
-        btn.addEventListener("click", () => {
-          if (blockNextTabClick) {
-            blockNextTabClick = false;
-            return;
-          }
-          if (deleteMode) setDeleteMode(false);
-          state.activeId = p.id;
-          save();
-          paint();
-          btn.scrollIntoView({ inline: "center", block: "nearest" });
-        });
-        bindTabHold(btn);
-        wrap.appendChild(btn);
-        wrap.appendChild(remove);
-        tabs.appendChild(wrap);
+    function makeTab(p, page, reorderable) {
+      const wrap = document.createElement("div");
+      wrap.className = "tab-wrap" + (reorderable ? " reorderable" : "");
+      wrap.dataset.id = p.id;
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "tab" + (p.id === page.id ? " on" : "");
+      btn.style.background = p.color;
+      btn.style.color = p.ink;
+      const label = document.createElement("span");
+      label.className = "tab-label";
+      label.textContent = p.title || "未命名";
+      btn.appendChild(label);
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "tab-delete";
+      remove.textContent = "×";
+      remove.setAttribute("aria-label", "删除「" + (p.title || "未命名") + "」");
+      remove.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        askDelete(p.id);
       });
+      btn.addEventListener("click", () => {
+        if (blockNextTabClick || tabDrag) {
+          blockNextTabClick = false;
+          return;
+        }
+        if (deleteMode) setDeleteMode(false);
+        state.activeId = p.id;
+        save();
+        paint();
+      });
+      bindTabHold(btn, wrap, reorderable);
+      wrap.appendChild(btn);
+      wrap.appendChild(remove);
+      return wrap;
+    }
+    function paintTabs(page) {
+      const pin = document.getElementById("tabPin");
+      const bar = document.getElementById("tabBar");
+      pin.innerHTML = "";
+      tabs.innerHTML = "";
+      const fixed = state.pages.find(isFixedPage);
+      const rest = state.pages.filter((p) => !isFixedPage(p));
+      if (fixed) pin.appendChild(makeTab(fixed, page, false));
+      pin.hidden = !fixed;
+      rest.forEach((p) => tabs.appendChild(makeTab(p, page, true)));
+      bar.hidden = rest.length === 0;
+      bar.classList.toggle("with-pin", !!fixed && rest.length > 0);
       syncDeleteChrome();
-      const active = tabs.querySelector(".tab.on");
-      if (active) active.scrollIntoView({ inline: "center", block: "nearest" });
+      const active = document.querySelector("#dock .tab.on");
+      if (active && tabs.contains(active)) active.scrollIntoView({ inline: "nearest", block: "nearest" });
+    }
+    let tabDrag = null;
+    function disarmTabDrag() {
+      window.removeEventListener("touchmove", onTabTouchMove);
+      window.removeEventListener("touchend", onTabTouchEnd);
+      window.removeEventListener("touchcancel", onTabTouchEnd);
+      window.removeEventListener("pointermove", onTabPointerMove);
+      window.removeEventListener("pointerup", onTabPointerUp);
+      window.removeEventListener("pointercancel", onTabPointerUp);
+    }
+    function onTabTouchMove(e) {
+      if (!tabDrag || tabDrag.pointerType !== "touch") return;
+      if (e.cancelable) e.preventDefault();
+      const t = e.touches[0];
+      if (t) onTabMove(t.clientX, t.clientY);
+    }
+    function onTabTouchEnd() {
+      if (!tabDrag || tabDrag.pointerType !== "touch") return;
+      finishTabDrag();
+    }
+    function onTabPointerMove(e) {
+      if (!tabDrag || tabDrag.pointerType !== "mouse") return;
+      if (e.pointerId !== tabDrag.pointerId) return;
+      e.preventDefault();
+      onTabMove(e.clientX, e.clientY);
+    }
+    function onTabPointerUp(e) {
+      if (!tabDrag || tabDrag.pointerType !== "mouse") return;
+      if (e.pointerId !== tabDrag.pointerId) return;
+      finishTabDrag();
+    }
+    function onTabMove(x, y) {
+      const d = tabDrag;
+      if (!d || d.finishing) return;
+      d.lastX = x;
+      d.lastY = y;
+      if (!d.lifted) liftTab(d);
+      placeDraggedTab(d);
+    }
+    function startTabDrag(wrap, x, y, pointerType, pointerId, originX, originY) {
+      if (tabDrag || deleteMode || rowDrag) return false;
+      tabDrag = {
+        wrap,
+        pointerType,
+        pointerId,
+        startX: originX,
+        startY: originY,
+        lastX: x,
+        lastY: y,
+        lifted: false,
+        finishing: false
+      };
+      if (pointerType === "touch") {
+        window.addEventListener("touchmove", onTabTouchMove, { passive: false });
+        window.addEventListener("touchend", onTabTouchEnd);
+        window.addEventListener("touchcancel", onTabTouchEnd);
+      } else {
+        window.addEventListener("pointermove", onTabPointerMove);
+        window.addEventListener("pointerup", onTabPointerUp);
+        window.addEventListener("pointercancel", onTabPointerUp);
+      }
+      onTabMove(x, y);
+      return true;
+    }
+    function liftTab(d) {
+      const wrap = d.wrap;
+      const rect = wrap.getBoundingClientRect();
+      const holdLeft = wrap.offsetLeft;
+      const holdTop = wrap.offsetTop;
+      const holdWidth = wrap.offsetWidth;
+      const holdHeight = wrap.offsetHeight;
+      const placeholder = document.createElement("div");
+      placeholder.className = "tab-wrap slot";
+      placeholder.setAttribute("aria-hidden", "true");
+      placeholder.style.flex = "0 0 " + holdWidth + "px";
+      placeholder.style.width = holdWidth + "px";
+      placeholder.style.height = holdHeight + "px";
+      tabs.insertBefore(placeholder, wrap);
+      wrap.style.left = holdLeft + "px";
+      wrap.style.top = holdTop + "px";
+      wrap.style.width = holdWidth + "px";
+      wrap.style.height = holdHeight + "px";
+      wrap.classList.add("dragging-source");
+      const ghost = wrap.cloneNode(true);
+      ghost.classList.remove("dragging-source");
+      ghost.classList.add("lifted");
+      ghost.setAttribute("aria-hidden", "true");
+      ghost.style.left = rect.left + "px";
+      ghost.style.top = rect.top + "px";
+      ghost.style.width = rect.width + "px";
+      ghost.style.height = rect.height + "px";
+      document.body.appendChild(ghost);
+      tabs.classList.add("reordering");
+      d.placeholder = placeholder;
+      d.ghost = ghost;
+      d.lifted = true;
+      try { if (navigator.vibrate) navigator.vibrate(12); } catch (err) {}
+      placeDraggedTab(d);
+      d.raf = requestAnimationFrame(tabDragFrame);
+    }
+    function placeDraggedTab(d) {
+      const dx = d.lastX - d.startX;
+      const dy = d.lastY - d.startY;
+      d.ghost.style.transform = "translate3d(" + dx + "px, " + dy + "px, 0) scale(1.04)";
+      const ghostBox = d.ghost.getBoundingClientRect();
+      const listBox = tabs.getBoundingClientRect();
+      const center = ghostBox.left + ghostBox.width / 2 - listBox.left + tabs.scrollLeft;
+      const items = [...tabs.querySelectorAll(".tab-wrap:not(.dragging-source)")];
+      let index = 0;
+      let best = Infinity;
+      items.forEach((el, i) => {
+        const mid = el.offsetLeft + el.offsetWidth / 2;
+        const dist = Math.abs(center - mid);
+        if (dist < best) {
+          best = dist;
+          index = i;
+        }
+      });
+      if (items.indexOf(d.placeholder) === index) return;
+      const others = items.filter((el) => el !== d.placeholder);
+      const before = new Map(others.map((el) => [el, el.getBoundingClientRect().left]));
+      const ref = others[index] || null;
+      if (ref) tabs.insertBefore(d.placeholder, ref);
+      else tabs.appendChild(d.placeholder);
+      others.forEach((el) => {
+        const shift = before.get(el) - el.getBoundingClientRect().left;
+        if (Math.abs(shift) < 0.5) return;
+        el.style.transition = "none";
+        el.style.transform = "translate3d(" + shift + "px, 0, 0)";
+        void el.offsetWidth;
+        el.style.transition = "transform 220ms cubic-bezier(0.22, 0.9, 0.24, 1)";
+        el.style.transform = "translate3d(0, 0, 0)";
+      });
+    }
+    function tabDragFrame() {
+      const d = tabDrag;
+      if (!d || d.finishing || !d.lifted) return;
+      const bounds = tabs.getBoundingClientRect();
+      let delta = 0;
+      if (d.lastX < bounds.left + 28) delta = -8;
+      else if (d.lastX > bounds.right - 28) delta = 8;
+      if (delta) {
+        tabs.scrollLeft += delta;
+        placeDraggedTab(d);
+      }
+      d.raf = requestAnimationFrame(tabDragFrame);
+    }
+    function finishTabDrag() {
+      const d = tabDrag;
+      if (!d || d.finishing) return;
+      d.finishing = true;
+      disarmTabDrag();
+      if (d.raf) cancelAnimationFrame(d.raf);
+      if (!d.lifted) {
+        tabDrag = null;
+        return;
+      }
+      const dest = d.placeholder.getBoundingClientRect();
+      const ghost = d.ghost;
+      const visual = ghost.getBoundingClientRect();
+      ghost.style.transition = "none";
+      ghost.style.transform = "none";
+      ghost.style.left = visual.left + "px";
+      ghost.style.top = visual.top + "px";
+      ghost.style.width = visual.width + "px";
+      ghost.style.height = visual.height + "px";
+      void ghost.offsetWidth;
+      ghost.style.transition = "left 200ms cubic-bezier(0.22, 0.9, 0.24, 1), top 200ms cubic-bezier(0.22, 0.9, 0.24, 1), width 200ms cubic-bezier(0.22, 0.9, 0.24, 1), height 200ms cubic-bezier(0.22, 0.9, 0.24, 1)";
+      ghost.style.left = dest.left + "px";
+      ghost.style.top = dest.top + "px";
+      ghost.style.width = dest.width + "px";
+      ghost.style.height = dest.height + "px";
+      window.setTimeout(() => settleTabDrag(d), 230);
+    }
+    function settleTabDrag(d) {
+      const wrap = d.wrap;
+      if (d.placeholder && d.placeholder.parentNode === tabs) {
+        tabs.insertBefore(wrap, d.placeholder);
+        d.placeholder.remove();
+      }
+      wrap.classList.remove("dragging-source");
+      wrap.style.left = "";
+      wrap.style.top = "";
+      wrap.style.width = "";
+      wrap.style.height = "";
+      if (d.ghost && d.ghost.parentNode) d.ghost.remove();
+      tabs.classList.remove("reordering");
+      [...tabs.querySelectorAll(".tab-wrap")].forEach((el) => {
+        el.style.transition = "none";
+        el.style.transform = "";
+      });
+      void tabs.offsetWidth;
+      [...tabs.querySelectorAll(".tab-wrap")].forEach((el) => {
+        el.style.transition = "";
+      });
+      commitTabOrder();
+      if (tabDrag === d) tabDrag = null;
+    }
+    function commitTabOrder() {
+      const ids = [...tabs.querySelectorAll(".tab-wrap:not(.slot)")].map((el) => el.dataset.id);
+      const fixed = state.pages.find(isFixedPage);
+      const byId = new Map(state.pages.map((p) => [p.id, p]));
+      const rest = ids.map((id) => byId.get(id)).filter(Boolean);
+      const next = fixed ? [fixed].concat(rest.filter((p) => p.id !== fixed.id)) : rest.slice();
+      state.pages.forEach((p) => {
+        if (!next.includes(p)) next.push(p);
+      });
+      state.pages = next;
+      save();
     }
     function paint() {
       const page = current();
@@ -1265,7 +1548,7 @@
     titleInput.addEventListener("input", () => {
       current().title = titleInput.value;
       save();
-      const active = tabs.querySelector(".tab.on .tab-label");
+      const active = document.querySelector("#dock .tab.on .tab-label");
       if (active) active.textContent = titleInput.value || "未命名";
     });
 
