@@ -178,7 +178,7 @@
       background: rgba(255, 250, 243, 0.24);
       color: inherit;
       font: inherit;
-      font-size: 1rem;
+      font-size: 1.15rem;
       font-weight: 800;
       display: flex;
       align-items: center;
@@ -198,7 +198,7 @@
       background: transparent;
       color: inherit;
       font: inherit;
-      font-size: 1rem;
+      font-size: 1.25rem;
       font-weight: 650;
       line-height: 1.35;
       resize: none;
@@ -587,10 +587,13 @@
       { key: "issues", label: "会遇到哪些问题，如何解决？" }
     ];
     const TOMORROW_ID = "mubiao-tomorrow";
-    const NUM_LABELS = ["一", "二", "三", "四", "五"];
+    const PAGE_TITLE = "今日做/明日做";
+    const OLD_PAGE_TITLE = "明日做及重点排序";
+    const NUM_LABELS = ["1", "2", "3", "4", "5"];
+    const OLD_NUM_LABELS = ["一", "二", "三", "四", "五"];
     const RANK_BLOCKS = [
-      { key: "do", label: "明日做", color: "#2E7D4F", ink: "#fffaf3" },
-      { key: "rank", label: "重点排序", color: "#2F5D8A", ink: "#fffaf3" }
+      { key: "do", label: "今日做", color: "#C0392B", ink: "#fffaf3" },
+      { key: "rank", label: "明日做", color: "#2F5D8A", ink: "#fffaf3" }
     ];
 
     const titleInput = document.getElementById("title");
@@ -646,7 +649,7 @@
       return makePage({
         id: TOMORROW_ID,
         kind: "ranked",
-        title: "明日做及重点排序",
+        title: PAGE_TITLE,
         color: RANK_BLOCKS[0].color,
         ink: RANK_BLOCKS[0].ink
       });
@@ -694,8 +697,13 @@
         page.bars = emptyBars();
         changed = true;
       }
-      if (!page.title) {
-        page.title = "明日做及重点排序";
+      if (!page.title || page.title === OLD_PAGE_TITLE) {
+        page.title = PAGE_TITLE;
+        changed = true;
+      }
+      if (page.color !== RANK_BLOCKS[0].color || page.ink !== RANK_BLOCKS[0].ink) {
+        page.color = RANK_BLOCKS[0].color;
+        page.ink = RANK_BLOCKS[0].ink;
         changed = true;
       }
       if (idx > 0) {
@@ -795,7 +803,7 @@
           handle.className = "rank-handle";
           handle.setAttribute("role", "button");
           handle.setAttribute("aria-label", "按住拖动，" + num);
-          handle.textContent = num + "、";
+          handle.textContent = num;
           const area = document.createElement("textarea");
           area.autocomplete = "off";
           area.setAttribute("aria-label", block.label + "，" + num);
@@ -844,7 +852,7 @@
         section.querySelectorAll(".rank-row:not(.slot)").forEach((row, i) => {
           const handle = row.querySelector(".rank-handle");
           if (handle) {
-            handle.textContent = NUM_LABELS[i] + "、";
+            handle.textContent = NUM_LABELS[i];
             handle.setAttribute("aria-label", "按住拖动，" + NUM_LABELS[i]);
           }
           const area = row.querySelector("textarea");
@@ -1163,11 +1171,12 @@
       page.blocks[key] = normalizeRows(rows.map((row, i) => {
         const handle = row.querySelector(".rank-handle");
         if (handle) {
-          handle.textContent = NUM_LABELS[i] + "、";
+          handle.textContent = NUM_LABELS[i];
           handle.setAttribute("aria-label", "按住拖动，" + NUM_LABELS[i]);
         }
         const area = row.querySelector("textarea");
-        if (area) area.setAttribute("aria-label", (key === "rank" ? "重点排序" : "明日做") + "，" + NUM_LABELS[i]);
+        const block = RANK_BLOCKS.find((item) => item.key === key);
+        if (area) area.setAttribute("aria-label", (block ? block.label : "") + "，" + NUM_LABELS[i]);
         return area ? area.value : "";
       }));
       save();
@@ -1401,9 +1410,13 @@
         "达到此目标的策略有什么",
         "会遇到哪些问题，如何解决[？?]"
       ];
-      RANK_BLOCKS.forEach((block) => {
-        NUM_LABELS.forEach((num) => labels.push(block.label + "·" + num));
-      });
+      function addRankLabels(prefix, nums) {
+        nums.forEach((num) => labels.push(prefix + "·" + num));
+      }
+      addRankLabels("今日做", NUM_LABELS);
+      addRankLabels("明日做", NUM_LABELS);
+      addRankLabels("明日做", OLD_NUM_LABELS);
+      addRankLabels("重点排序", OLD_NUM_LABELS);
       return labels.join("|");
     }
     function formatBackup() {
@@ -1459,15 +1472,21 @@
         if (isRanked) {
           page.kind = "ranked";
           page.id = TOMORROW_ID;
-          page.blocks = { do: [], rank: [] };
-          RANK_BLOCKS.forEach((block) => {
-            page.blocks[block.key] = NUM_LABELS.map((num) => {
-              const label = block.label + "·" + num;
-              const re = new RegExp(label + "：([\\s\\S]*?)(?=\\n(?:" + boundary + ")：|\\n【|$)");
-              const m = chunk.match(re);
-              return m ? m[1].trim() : "";
-            });
+          const readRows = (prefix, nums) => nums.map((num) => {
+            const label = prefix + "·" + num;
+            const re = new RegExp(label + "：([\\s\\S]*?)(?=\\n(?:" + boundary + ")：|\\n【|$)");
+            const m = chunk.match(re);
+            return m ? m[1].trim() : null;
           });
+          const coalesce = (primary, fallback) => {
+            if (primary.some((value) => value != null)) return primary.map((value) => value || "");
+            if (fallback.some((value) => value != null)) return fallback.map((value) => value || "");
+            return NUM_LABELS.map(() => "");
+          };
+          page.blocks = {
+            do: coalesce(readRows("今日做", NUM_LABELS), readRows("明日做", OLD_NUM_LABELS)),
+            rank: coalesce(readRows("明日做", NUM_LABELS), readRows("重点排序", OLD_NUM_LABELS))
+          };
         }
         pages.push(page);
       });
