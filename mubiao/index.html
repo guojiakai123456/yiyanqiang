@@ -132,6 +132,104 @@
       -webkit-overflow-scrolling: touch;
       touch-action: pan-y;
     }
+    .rank-block {
+      flex: 1;
+      min-height: 0;
+      border-radius: 16px;
+      padding: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .rank-title {
+      flex: 0 0 auto;
+      margin: 0;
+      padding: 0 6px;
+      font-size: 0.95rem;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      line-height: 1.3;
+    }
+    .rank-list {
+      position: relative;
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .rank-list.reordering { touch-action: none; }
+    .rank-row {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      align-items: stretch;
+      gap: 4px;
+      border-radius: 12px;
+      background: rgba(255, 250, 243, 0.14);
+      position: relative;
+      transition: transform 220ms cubic-bezier(0.22, 0.9, 0.24, 1);
+    }
+    .rank-handle {
+      flex: 0 0 48px;
+      width: 48px;
+      margin: 3px;
+      border-radius: 10px;
+      background: rgba(255, 250, 243, 0.24);
+      color: inherit;
+      font: inherit;
+      font-size: 1rem;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      touch-action: none;
+      cursor: grab;
+      -webkit-user-select: none;
+      user-select: none;
+      -webkit-touch-callout: none;
+      -webkit-user-drag: none;
+    }
+    .rank-row textarea {
+      flex: 1;
+      min-width: 0;
+      min-height: 0;
+      border: 0;
+      background: transparent;
+      color: inherit;
+      font: inherit;
+      font-size: 1rem;
+      font-weight: 650;
+      line-height: 1.35;
+      resize: none;
+      outline: none;
+      padding: 6px 8px 6px 0;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      touch-action: pan-y;
+    }
+    .rank-row.slot {
+      background: transparent !important;
+      box-shadow: inset 0 0 0 1.5px currentColor;
+      opacity: 0.5;
+      pointer-events: none;
+    }
+    .rank-row.dragging-source {
+      position: absolute !important;
+      visibility: hidden !important;
+      pointer-events: none !important;
+      margin: 0 !important;
+    }
+    .rank-row.lifted {
+      position: fixed;
+      z-index: 40;
+      margin: 0;
+      pointer-events: none;
+      transition: none;
+      overflow: hidden;
+      box-shadow: 0 16px 36px rgba(20, 16, 12, 0.34);
+      will-change: transform;
+    }
     .detail {
       position: fixed;
       inset: 0;
@@ -416,6 +514,12 @@
       { key: "strategy", label: "达到此目标的策略有什么" },
       { key: "issues", label: "会遇到哪些问题，如何解决？" }
     ];
+    const TOMORROW_ID = "mubiao-tomorrow";
+    const NUM_LABELS = ["一", "二", "三", "四", "五"];
+    const RANK_BLOCKS = [
+      { key: "do", label: "明日做", color: "#2E7D4F", ink: "#fffaf3" },
+      { key: "rank", label: "重点排序", color: "#2F5D8A", ink: "#fffaf3" }
+    ];
 
     const titleInput = document.getElementById("title");
     const board = document.getElementById("board");
@@ -441,43 +545,101 @@
     function emptyBars() {
       return { goal: "", how: "", when: "", strategy: "", issues: "" };
     }
+    function normalizeRows(value) {
+      const src = Array.isArray(value) ? value : [];
+      const rows = [];
+      for (let i = 0; i < NUM_LABELS.length; i++) rows.push(src[i] == null ? "" : String(src[i]));
+      return rows;
+    }
     function makePage(partial) {
       const color = (partial && partial.color) || COLORS[0].hex;
-      return {
+      const page = {
         id: (partial && partial.id) || uid(),
         title: (partial && partial.title) || "新的一页",
         color: color,
         ink: (partial && partial.ink) || inkFor(color),
         bars: Object.assign(emptyBars(), (partial && partial.bars) || {})
       };
+      if (partial && (partial.kind === "ranked" || partial.id === TOMORROW_ID)) {
+        page.kind = "ranked";
+        const blocks = partial.blocks || {};
+        page.blocks = {
+          do: normalizeRows(blocks.do),
+          rank: normalizeRows(blocks.rank)
+        };
+      }
+      return page;
+    }
+    function makeTomorrowPage() {
+      return makePage({
+        id: TOMORROW_ID,
+        kind: "ranked",
+        title: "明日做及重点排序",
+        color: RANK_BLOCKS[0].color,
+        ink: RANK_BLOCKS[0].ink
+      });
     }
     function defaultState() {
+      const tomorrow = makeTomorrowPage();
       return {
-        activeId: "",
-        pages: [makePage({ title: "喜悦地库洗车", color: "#C0392B", ink: "#fffaf3" })]
+        activeId: tomorrow.id,
+        pages: [
+          tomorrow,
+          makePage({ title: "喜悦地库洗车", color: "#C0392B", ink: "#fffaf3" })
+        ]
       };
     }
+    // Insert the ranked page at the left without reordering the pages already saved.
+    function ensureTomorrow(state) {
+      let changed = false;
+      const idx = state.pages.findIndex((p) => p && (p.id === TOMORROW_ID || p.kind === "ranked"));
+      if (idx === -1) {
+        state.pages.unshift(makeTomorrowPage());
+        return true;
+      }
+      const page = state.pages[idx];
+      if (page.kind !== "ranked") {
+        page.kind = "ranked";
+        changed = true;
+      }
+      const blocks = page.blocks || {};
+      const nextBlocks = {
+        do: normalizeRows(blocks.do),
+        rank: normalizeRows(blocks.rank)
+      };
+      if (JSON.stringify(page.blocks) !== JSON.stringify(nextBlocks)) {
+        page.blocks = nextBlocks;
+        changed = true;
+      }
+      if (!page.bars) {
+        page.bars = emptyBars();
+        changed = true;
+      }
+      if (!page.title) {
+        page.title = "明日做及重点排序";
+        changed = true;
+      }
+      if (idx > 0) {
+        state.pages.splice(idx, 1);
+        state.pages.unshift(page);
+        changed = true;
+      }
+      return changed;
+    }
+    let migrated = false;
     function load() {
       try {
         const raw = localStorage.getItem(KEY);
-        if (!raw) {
-          const fresh = defaultState();
-          fresh.activeId = fresh.pages[0].id;
-          return fresh;
-        }
+        if (!raw) return defaultState();
         const data = JSON.parse(raw);
         const pages = Array.isArray(data.pages) ? data.pages.map((p) => makePage(p)) : [];
-        if (!pages.length) {
-          const fresh = defaultState();
-          fresh.activeId = fresh.pages[0].id;
-          return fresh;
-        }
+        if (!pages.length) return defaultState();
         const activeId = pages.some((p) => p.id === data.activeId) ? data.activeId : pages[0].id;
-        return { activeId, pages };
+        const next = { activeId, pages };
+        if (ensureTomorrow(next)) migrated = true;
+        return next;
       } catch {
-        const fresh = defaultState();
-        fresh.activeId = fresh.pages[0].id;
-        return fresh;
+        return defaultState();
       }
     }
     let state = load();
@@ -499,6 +661,7 @@
       return "#" + [r, g, b].map((v) => v.toString(16).padStart(2, "0")).join("");
     }
 
+    let boardMode = "";
     function buildBoard() {
       board.innerHTML = "";
       BARS.forEach((bar) => {
@@ -534,18 +697,84 @@
         board.appendChild(section);
       });
     }
-    function paint() {
-      const page = current();
-      if (document.activeElement !== titleInput) titleInput.value = page.title;
-      const theme = document.querySelector('meta[name="theme-color"]');
-      if (theme) theme.content = "#f3eee6";
+    function buildRanked() {
+      board.innerHTML = "";
+      RANK_BLOCKS.forEach((block) => {
+        const section = document.createElement("section");
+        section.className = "rank-block";
+        section.dataset.block = block.key;
+        const title = document.createElement("div");
+        title.className = "rank-title";
+        title.textContent = block.label;
+        const list = document.createElement("div");
+        list.className = "rank-list";
+        list.dataset.block = block.key;
+        NUM_LABELS.forEach((num) => {
+          const row = document.createElement("div");
+          row.className = "rank-row";
+          const handle = document.createElement("div");
+          handle.className = "rank-handle";
+          handle.setAttribute("role", "button");
+          handle.setAttribute("aria-label", "按住拖动，" + num);
+          handle.textContent = num + "、";
+          const area = document.createElement("textarea");
+          area.autocomplete = "off";
+          area.setAttribute("aria-label", block.label + "，" + num);
+          area.addEventListener("input", () => {
+            const page = current();
+            if (!page.blocks || !page.blocks[block.key]) return;
+            const values = [...list.querySelectorAll(".rank-row:not(.slot) textarea")].map((el) => el.value);
+            page.blocks[block.key] = normalizeRows(values);
+            save();
+          });
+          row.appendChild(handle);
+          row.appendChild(area);
+          bindRankHandle(handle);
+          list.appendChild(row);
+        });
+        section.appendChild(title);
+        section.appendChild(list);
+        board.appendChild(section);
+      });
+    }
+    function ensureBoard(page) {
+      const mode = page.kind === "ranked" ? "ranked" : "bars";
+      if (boardMode === mode) return;
+      boardMode = mode;
+      if (mode === "ranked") buildRanked();
+      else buildBoard();
+    }
+    function paintBars(page) {
       BARS.forEach((bar, i) => {
         const area = document.getElementById("bar-" + bar.key);
+        if (!area) return;
         const section = area.parentElement;
         if (document.activeElement !== area) area.value = page.bars[bar.key] || "";
         section.style.background = shade(page.color, -0.06 * i);
         section.style.color = page.ink;
       });
+    }
+    function paintRanked(page) {
+      const blocks = page.blocks || {};
+      RANK_BLOCKS.forEach((block) => {
+        const section = board.querySelector('.rank-block[data-block="' + block.key + '"]');
+        if (!section) return;
+        section.style.background = block.color;
+        section.style.color = block.ink;
+        const rows = normalizeRows(blocks[block.key]);
+        section.querySelectorAll(".rank-row:not(.slot)").forEach((row, i) => {
+          const handle = row.querySelector(".rank-handle");
+          if (handle) {
+            handle.textContent = NUM_LABELS[i] + "、";
+            handle.setAttribute("aria-label", "按住拖动，" + NUM_LABELS[i]);
+          }
+          const area = row.querySelector("textarea");
+          if (area && document.activeElement !== area) area.value = rows[i];
+          if (area) area.setAttribute("aria-label", block.label + "，" + NUM_LABELS[i]);
+        });
+      });
+    }
+    function paintTabs(page) {
       tabs.innerHTML = "";
       state.pages.forEach((p) => {
         const btn = document.createElement("button");
@@ -564,6 +793,249 @@
       });
       const active = tabs.querySelector(".tab.on");
       if (active) active.scrollIntoView({ inline: "center", block: "nearest" });
+    }
+    function paint() {
+      const page = current();
+      ensureBoard(page);
+      if (document.activeElement !== titleInput) titleInput.value = page.title;
+      const theme = document.querySelector('meta[name="theme-color"]');
+      if (theme) theme.content = "#f3eee6";
+      if (page.kind === "ranked") paintRanked(page);
+      else paintBars(page);
+      paintTabs(page);
+    }
+    let rowDrag = null;
+    function disarmRowDrag() {
+      window.removeEventListener("touchmove", onRowTouchMove);
+      window.removeEventListener("touchend", onRowTouchEnd);
+      window.removeEventListener("touchcancel", onRowTouchEnd);
+      window.removeEventListener("pointermove", onRowPointerMove);
+      window.removeEventListener("pointerup", onRowPointerUp);
+      window.removeEventListener("pointercancel", onRowPointerUp);
+    }
+    function onRowTouchMove(e) {
+      if (!rowDrag || rowDrag.pointerType !== "touch") return;
+      if (e.cancelable) e.preventDefault();
+      const t = e.touches[0];
+      if (t) onRowMove(t.clientX, t.clientY);
+    }
+    function onRowTouchEnd(e) {
+      if (!rowDrag || rowDrag.pointerType !== "touch") return;
+      if (rowDrag.lifted && e.cancelable) e.preventDefault();
+      finishRowDrag();
+    }
+    function onRowPointerMove(e) {
+      if (!rowDrag || rowDrag.pointerType !== "mouse") return;
+      if (e.pointerId !== rowDrag.pointerId) return;
+      e.preventDefault();
+      onRowMove(e.clientX, e.clientY);
+    }
+    function onRowPointerUp(e) {
+      if (!rowDrag || rowDrag.pointerType !== "mouse") return;
+      if (e.pointerId !== rowDrag.pointerId) return;
+      finishRowDrag();
+    }
+    function onRowMove(x, y) {
+      const d = rowDrag;
+      if (!d || d.finishing) return;
+      d.lastX = x;
+      d.lastY = y;
+      if (!d.lifted) {
+        if (Math.hypot(x - d.startX, y - d.startY) < 8) return;
+        liftRankRow(d);
+      }
+      placeDraggedRow(d);
+    }
+    function liftRankRow(d) {
+      const row = d.row;
+      const list = d.list;
+      const rect = row.getBoundingClientRect();
+      const holdLeft = row.offsetLeft;
+      const holdTop = row.offsetTop;
+      const holdWidth = row.offsetWidth;
+      const holdHeight = row.offsetHeight;
+      const placeholder = document.createElement("div");
+      placeholder.className = "rank-row slot";
+      placeholder.setAttribute("aria-hidden", "true");
+      list.insertBefore(placeholder, row);
+      row.style.left = holdLeft + "px";
+      row.style.top = holdTop + "px";
+      row.style.width = holdWidth + "px";
+      row.style.height = holdHeight + "px";
+      row.classList.add("dragging-source");
+      const ghost = row.cloneNode(true);
+      ghost.classList.remove("dragging-source");
+      ghost.classList.add("lifted");
+      ghost.setAttribute("aria-hidden", "true");
+      const sources = row.querySelectorAll("textarea");
+      ghost.querySelectorAll("textarea").forEach((el, i) => {
+        el.value = sources[i] ? sources[i].value : "";
+        el.readOnly = true;
+      });
+      const block = row.closest(".rank-block");
+      if (block) {
+        ghost.style.background = block.style.background;
+        ghost.style.color = block.style.color;
+      }
+      ghost.style.left = rect.left + "px";
+      ghost.style.top = rect.top + "px";
+      ghost.style.width = rect.width + "px";
+      ghost.style.height = rect.height + "px";
+      document.body.appendChild(ghost);
+      list.classList.add("reordering");
+      d.placeholder = placeholder;
+      d.ghost = ghost;
+      d.lifted = true;
+      const slots = [...list.querySelectorAll(".rank-row:not(.dragging-source)")];
+      d.mids = slots.map((el) => {
+        const r = el.getBoundingClientRect();
+        return r.top + r.height / 2;
+      });
+      try { if (navigator.vibrate) navigator.vibrate(12); } catch (err) {}
+      placeDraggedRow(d);
+    }
+    function placeDraggedRow(d) {
+      const dx = d.lastX - d.startX;
+      const dy = d.lastY - d.startY;
+      d.ghost.style.transform = "translate3d(" + dx + "px, " + dy + "px, 0) scale(1.04)";
+      const ghostBox = d.ghost.getBoundingClientRect();
+      const center = ghostBox.top + ghostBox.height / 2;
+      let index = 0;
+      let best = Infinity;
+      for (let i = 0; i < d.mids.length; i++) {
+        const dist = Math.abs(center - d.mids[i]);
+        if (dist < best) {
+          best = dist;
+          index = i;
+        }
+      }
+      const items = [...d.list.querySelectorAll(".rank-row:not(.dragging-source)")];
+      if (items.indexOf(d.placeholder) === index) return;
+      const others = items.filter((el) => el !== d.placeholder);
+      const before = new Map(others.map((el) => [el, el.getBoundingClientRect().top]));
+      const ref = others[index] || null;
+      if (ref) d.list.insertBefore(d.placeholder, ref);
+      else d.list.appendChild(d.placeholder);
+      others.forEach((el) => {
+        const shift = before.get(el) - el.getBoundingClientRect().top;
+        if (Math.abs(shift) < 0.5) return;
+        el.style.transition = "none";
+        el.style.transform = "translate3d(0, " + shift + "px, 0)";
+        void el.offsetWidth;
+        el.style.transition = "transform 220ms cubic-bezier(0.22, 0.9, 0.24, 1)";
+        el.style.transform = "translate3d(0, 0, 0)";
+      });
+    }
+    function finishRowDrag() {
+      const d = rowDrag;
+      if (!d || d.finishing) return;
+      d.finishing = true;
+      disarmRowDrag();
+      if (!d.lifted) {
+        rowDrag = null;
+        return;
+      }
+      const dest = d.placeholder.getBoundingClientRect();
+      const ghost = d.ghost;
+      const visual = ghost.getBoundingClientRect();
+      ghost.style.transition = "none";
+      ghost.style.transform = "none";
+      ghost.style.left = visual.left + "px";
+      ghost.style.top = visual.top + "px";
+      ghost.style.width = visual.width + "px";
+      ghost.style.height = visual.height + "px";
+      void ghost.offsetWidth;
+      ghost.style.transition = "left 200ms cubic-bezier(0.22, 0.9, 0.24, 1), top 200ms cubic-bezier(0.22, 0.9, 0.24, 1), width 200ms cubic-bezier(0.22, 0.9, 0.24, 1), height 200ms cubic-bezier(0.22, 0.9, 0.24, 1)";
+      ghost.style.left = dest.left + "px";
+      ghost.style.top = dest.top + "px";
+      ghost.style.width = dest.width + "px";
+      ghost.style.height = dest.height + "px";
+      window.setTimeout(() => settleRowDrag(d), 230);
+    }
+    function settleRowDrag(d) {
+      const row = d.row;
+      const list = d.list;
+      if (d.placeholder && d.placeholder.parentNode === list) {
+        list.insertBefore(row, d.placeholder);
+        d.placeholder.remove();
+      }
+      row.classList.remove("dragging-source");
+      row.style.left = "";
+      row.style.top = "";
+      row.style.width = "";
+      row.style.height = "";
+      if (d.ghost && d.ghost.parentNode) d.ghost.remove();
+      list.classList.remove("reordering");
+      [...list.querySelectorAll(".rank-row")].forEach((el) => {
+        el.style.transition = "none";
+        el.style.transform = "";
+      });
+      void list.offsetWidth;
+      [...list.querySelectorAll(".rank-row")].forEach((el) => {
+        el.style.transition = "";
+      });
+      commitRank(list);
+      if (rowDrag === d) rowDrag = null;
+    }
+    function commitRank(list) {
+      const key = list.dataset.block;
+      const page = current();
+      if (!page.blocks || !page.blocks[key]) return;
+      const rows = [...list.querySelectorAll(".rank-row:not(.slot)")];
+      page.blocks[key] = normalizeRows(rows.map((row, i) => {
+        const handle = row.querySelector(".rank-handle");
+        if (handle) {
+          handle.textContent = NUM_LABELS[i] + "、";
+          handle.setAttribute("aria-label", "按住拖动，" + NUM_LABELS[i]);
+        }
+        const area = row.querySelector("textarea");
+        if (area) area.setAttribute("aria-label", (key === "rank" ? "重点排序" : "明日做") + "，" + NUM_LABELS[i]);
+        return area ? area.value : "";
+      }));
+      save();
+    }
+    function beginRowGesture(row, x, y, pointerType, pointerId) {
+      if (rowDrag) return false;
+      const list = row.closest(".rank-list");
+      if (!list) return false;
+      const sel = window.getSelection && window.getSelection();
+      if (sel && sel.removeAllRanges) sel.removeAllRanges();
+      rowDrag = {
+        row,
+        list,
+        pointerType,
+        pointerId,
+        startX: x,
+        startY: y,
+        lastX: x,
+        lastY: y,
+        lifted: false,
+        finishing: false
+      };
+      return true;
+    }
+    function bindRankHandle(handle) {
+      const row = handle.parentElement;
+      handle.addEventListener("selectstart", (e) => e.preventDefault());
+      handle.addEventListener("contextmenu", (e) => e.preventDefault());
+      handle.addEventListener("dragstart", (e) => e.preventDefault());
+      handle.addEventListener("touchstart", (e) => {
+        if (e.touches.length !== 1) return;
+        const t = e.touches[0];
+        if (!beginRowGesture(row, t.clientX, t.clientY, "touch", null)) return;
+        window.addEventListener("touchmove", onRowTouchMove, { passive: false });
+        window.addEventListener("touchend", onRowTouchEnd);
+        window.addEventListener("touchcancel", onRowTouchEnd);
+      }, { passive: true });
+      handle.addEventListener("pointerdown", (e) => {
+        if (e.pointerType === "touch") return;
+        if (e.button !== 0) return;
+        if (!beginRowGesture(row, e.clientX, e.clientY, "mouse", e.pointerId)) return;
+        window.addEventListener("pointermove", onRowPointerMove);
+        window.addEventListener("pointerup", onRowPointerUp);
+        window.addEventListener("pointercancel", onRowPointerUp);
+        try { handle.setPointerCapture(e.pointerId); } catch (err) {}
+      });
     }
     let detailKey = null;
     const detailView = document.getElementById("detailView");
@@ -613,7 +1085,8 @@
     let touchX = 0;
     let touchY = 0;
     board.addEventListener("touchstart", (e) => {
-      if (e.target.closest("textarea")) { touchX = 0; return; }
+      const origin = e.target && e.target.nodeType === 1 ? e.target : (e.target && e.target.parentElement);
+      if (origin && origin.closest("textarea, .rank-handle")) { touchX = 0; return; }
       touchX = e.changedTouches[0].clientX;
       touchY = e.changedTouches[0].clientY;
     }, { passive: true });
@@ -687,6 +1160,22 @@
       const get = (type) => parts.find((p) => p.type === type).value;
       return get("year") + "-" + get("month") + "-" + get("day") + " " + get("hour") + ":" + get("minute");
     }
+    function backupBoundary() {
+      const labels = [
+        "编号",
+        "颜色",
+        "版式",
+        "目标",
+        "如何达到此目标",
+        "多久达到此目标",
+        "达到此目标的策略有什么",
+        "会遇到哪些问题，如何解决[？?]"
+      ];
+      RANK_BLOCKS.forEach((block) => {
+        NUM_LABELS.forEach((num) => labels.push(block.label + "·" + num));
+      });
+      return labels.join("|");
+    }
     function formatBackup() {
       const lines = ["目标板备份", "导出时间：" + shanghaiStamp(Date.now()) + "（北京时间）", ""];
       state.pages.forEach((p, i) => {
@@ -694,32 +1183,62 @@
         lines.push("【" + (p.title || "未命名") + "】");
         lines.push("编号：" + p.id);
         lines.push("颜色：" + p.color);
-        BARS.forEach((bar) => {
-          lines.push(bar.label + "：" + String(p.bars[bar.key] || "").replace(/\n/g, "\n"));
-        });
+        if (p.kind === "ranked") {
+          lines.push("版式：双栏排序");
+          const blocks = p.blocks || {};
+          RANK_BLOCKS.forEach((block) => {
+            const rows = normalizeRows(blocks[block.key]);
+            NUM_LABELS.forEach((num, idx) => {
+              lines.push(block.label + "·" + num + "：" + String(rows[idx] || ""));
+            });
+          });
+        } else {
+          BARS.forEach((bar) => {
+            lines.push(bar.label + "：" + String((p.bars && p.bars[bar.key]) || ""));
+          });
+        }
       });
       return lines.join("\n") + "\n";
     }
     function parseBackup(text) {
       const src = String(text || "").replace(/^\uFEFF/, "").replace(/\r\n/g, "\n");
       const chunks = src.split(/\n(?=【)/);
+      const boundary = backupBoundary();
       const pages = [];
       chunks.forEach((chunk) => {
         const titleM = chunk.match(/【([^】]*)】/);
         if (!titleM) return;
-        const page = makePage({ title: titleM[1].trim() || "未命名" });
         const idM = chunk.match(/编号：([^\n]+)/);
-        if (idM) page.id = idM[1].trim();
+        const id = idM ? idM[1].trim() : "";
+        const isRanked = id === TOMORROW_ID || /(?:^|\n)版式：双栏排序\s*(?:\n|$)/.test(chunk);
+        const page = makePage({
+          title: titleM[1].trim() || "未命名",
+          id: isRanked ? TOMORROW_ID : (id || undefined)
+        });
+        if (!isRanked && id) page.id = id;
         const colorM = chunk.match(/颜色：([#A-Fa-f0-9]{7})/);
         if (colorM) {
           page.color = colorM[1];
           page.ink = inkFor(page.color);
         }
         BARS.forEach((bar) => {
-          const re = new RegExp(bar.label.replace(/[？?]/g, "[？?]") + "：([\\s\\S]*?)(?=\\n(?:编号|颜色|目标|如何达到此目标|多久达到此目标|达到此目标的策略有什么|会遇到哪些问题，如何解决[？?])：|\\n【|$)");
+          const re = new RegExp(bar.label.replace(/[？?]/g, "[？?]") + "：([\\s\\S]*?)(?=\\n(?:" + boundary + ")：|\\n【|$)");
           const m = chunk.match(re);
           page.bars[bar.key] = m ? m[1].trim() : "";
         });
+        if (isRanked) {
+          page.kind = "ranked";
+          page.id = TOMORROW_ID;
+          page.blocks = { do: [], rank: [] };
+          RANK_BLOCKS.forEach((block) => {
+            page.blocks[block.key] = NUM_LABELS.map((num) => {
+              const label = block.label + "·" + num;
+              const re = new RegExp(label + "：([\\s\\S]*?)(?=\\n(?:" + boundary + ")：|\\n【|$)");
+              const m = chunk.match(re);
+              return m ? m[1].trim() : "";
+            });
+          });
+        }
         pages.push(page);
       });
       return pages;
@@ -731,13 +1250,22 @@
           prev.title = p.title || prev.title;
           prev.color = p.color || prev.color;
           prev.ink = inkFor(prev.color);
+          if (p.kind === "ranked") {
+            prev.kind = "ranked";
+            prev.blocks = {
+              do: normalizeRows(p.blocks && p.blocks.do),
+              rank: normalizeRows(p.blocks && p.blocks.rank)
+            };
+          }
           prev.bars = Object.assign(emptyBars(), prev.bars, p.bars);
         } else {
           state.pages.push(p);
         }
       });
+      ensureTomorrow(state);
       if (!state.pages.some((p) => p.id === state.activeId)) state.activeId = state.pages[0].id;
       save();
+      boardMode = "";
       paint();
     }
     document.getElementById("exportBtn").addEventListener("click", async () => {
@@ -819,8 +1347,7 @@
       }
     });
 
-    if (!localStorage.getItem(KEY)) save();
-    buildBoard();
+    if (migrated || !localStorage.getItem(KEY)) save();
     paint();
   </script>
 </body>
