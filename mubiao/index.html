@@ -1088,46 +1088,112 @@
       });
     }
     const RANK_TEXT_MIN_PX = 8;
+    const RANK_TEXT_LH_MIN = 1.05;
+    const RANK_TEXT_LH_MAX = 1.15;
+    const RANK_TEXT_PAD_MIN = 1;
     const rankFitting = new WeakSet();
+    let rankTextProbe = null;
     function rankTextMaxPx() {
       const root = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
       return 1.25 * root;
     }
-    function rankTextFits(area) {
-      return area.scrollHeight <= area.clientHeight && area.scrollWidth <= area.clientWidth;
+    function rankTextReset(area) {
+      area.style.fontSize = "";
+      area.style.lineHeight = "";
+      area.style.paddingTop = "";
+      area.style.paddingBottom = "";
+      area.style.letterSpacing = "";
+    }
+    function rankTextProbeBox() {
+      if (!rankTextProbe) {
+        rankTextProbe = document.createElement("div");
+        rankTextProbe.setAttribute("aria-hidden", "true");
+        rankTextProbe.style.position = "absolute";
+        rankTextProbe.style.left = "-9999px";
+        rankTextProbe.style.top = "0";
+        rankTextProbe.style.visibility = "hidden";
+        rankTextProbe.style.whiteSpace = "pre-wrap";
+        rankTextProbe.style.overflowWrap = "break-word";
+        rankTextProbe.style.wordBreak = "normal";
+        rankTextProbe.style.letterSpacing = "normal";
+        rankTextProbe.style.padding = "0";
+        rankTextProbe.style.border = "0";
+        document.body.appendChild(rankTextProbe);
+      }
+      return rankTextProbe;
+    }
+    function rankTextMeasure(area, fontPx, lineHeight) {
+      const cs = getComputedStyle(area);
+      const innerW = area.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+      const probe = rankTextProbeBox();
+      probe.style.fontFamily = cs.fontFamily;
+      probe.style.fontWeight = "650";
+      probe.style.fontSize = fontPx + "px";
+      probe.style.lineHeight = String(lineHeight);
+      probe.style.width = Math.max(0, innerW) + "px";
+      probe.textContent = area.value;
+      const blockH = probe.getBoundingClientRect().height;
+      const lineBox = fontPx * lineHeight;
+      const lines = Math.max(1, Math.round(blockH / lineBox));
+      const tooWide = probe.scrollWidth > innerW + 1;
+      return { lines: lines, blockH: blockH, innerW: innerW, tooWide: tooWide };
+    }
+    function rankTextApply(area, fontPx, lineHeight, padTop, padBottom) {
+      area.style.fontSize = fontPx.toFixed(1) + "px";
+      area.style.lineHeight = String(Math.round(lineHeight * 100) / 100);
+      area.style.paddingTop = padTop.toFixed(1) + "px";
+      area.style.paddingBottom = padBottom.toFixed(1) + "px";
+      area.style.letterSpacing = "";
     }
     function fitRankText(area) {
       if (!area || area.readOnly || rankFitting.has(area)) return;
       if (area.clientHeight < 8 || area.clientWidth < 8) return;
       rankFitting.add(area);
       try {
+        rankTextReset(area);
+        if (!area.value) return;
         const maxPx = rankTextMaxPx();
-        if (!area.value) {
-          if (area.style.fontSize) area.style.fontSize = "";
-          return;
-        }
-        area.style.fontSize = maxPx + "px";
-        if (rankTextFits(area)) {
-          area.style.fontSize = "";
-          return;
+        const single = rankTextMeasure(area, maxPx, 1.35);
+        if (single.lines <= 1 && !single.tooWide) return;
+        const room = area.clientHeight - RANK_TEXT_PAD_MIN * 2;
+        function fits(fontPx, lineHeight) {
+          const measured = rankTextMeasure(area, fontPx, lineHeight);
+          return !measured.tooWide && measured.blockH <= room + 0.5;
         }
         let lo = RANK_TEXT_MIN_PX;
         let hi = maxPx;
         let best = RANK_TEXT_MIN_PX;
         for (let i = 0; i < 14; i++) {
           const mid = (lo + hi) / 2;
-          area.style.fontSize = mid + "px";
-          if (rankTextFits(area)) {
+          if (fits(mid, RANK_TEXT_LH_MIN)) {
             best = mid;
             lo = mid;
           } else hi = mid;
         }
         let size = Math.floor(best * 10) / 10;
         if (size < RANK_TEXT_MIN_PX) size = RANK_TEXT_MIN_PX;
-        area.style.fontSize = size + "px";
-        while (!rankTextFits(area) && size > RANK_TEXT_MIN_PX) {
+        while (size > RANK_TEXT_MIN_PX && !fits(size, RANK_TEXT_LH_MIN)) {
           size = Math.max(RANK_TEXT_MIN_PX, Math.round((size - 0.1) * 10) / 10);
-          area.style.fontSize = size + "px";
+        }
+        let lineHeight = RANK_TEXT_LH_MIN;
+        for (let step = 1; step <= 10; step++) {
+          const next = Math.round((RANK_TEXT_LH_MIN + step * 0.01) * 100) / 100;
+          if (next > RANK_TEXT_LH_MAX) break;
+          if (!fits(size, next)) break;
+          lineHeight = next;
+        }
+        const measured = rankTextMeasure(area, size, lineHeight);
+        const slack = Math.max(RANK_TEXT_PAD_MIN * 2, area.clientHeight - measured.blockH);
+        const padTop = slack / 2;
+        const padBottom = slack - padTop;
+        rankTextApply(area, size, lineHeight, padTop, padBottom);
+        if (area.scrollHeight > area.clientHeight + 1 || area.scrollWidth > area.clientWidth + 1) {
+          while (size > RANK_TEXT_MIN_PX && (area.scrollHeight > area.clientHeight + 1 || area.scrollWidth > area.clientWidth + 1)) {
+            size = Math.max(RANK_TEXT_MIN_PX, Math.round((size - 0.1) * 10) / 10);
+            const again = rankTextMeasure(area, size, lineHeight);
+            const slackAgain = Math.max(RANK_TEXT_PAD_MIN * 2, area.clientHeight - again.blockH);
+            rankTextApply(area, size, lineHeight, slackAgain / 2, slackAgain - slackAgain / 2);
+          }
         }
       } finally {
         rankFitting.delete(area);
@@ -1141,7 +1207,7 @@
           entries.forEach((entry) => fitRankText(entry.target));
         });
       }
-      rankFitObserver.observe(area);
+      rankFitObserver.observe(area, { box: "border-box" });
     }
     let deleteMode = false;
     let blockNextTabClick = false;
