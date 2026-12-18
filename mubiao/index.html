@@ -151,6 +151,35 @@
       letter-spacing: 0.04em;
       line-height: 1.3;
     }
+    .rank-edge {
+      flex: 0 0 26px;
+      margin: -8px -8px 2px;
+      border-radius: 16px 16px 10px 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      touch-action: none;
+      cursor: grab;
+      background: rgba(255, 250, 243, 0.22);
+      -webkit-user-select: none;
+      user-select: none;
+      -webkit-touch-callout: none;
+    }
+    .rank-edge span {
+      width: 44px;
+      height: 4px;
+      border-radius: 4px;
+      background: rgba(255, 250, 243, 0.9);
+      pointer-events: none;
+    }
+    .rank-block.lifting { opacity: 0.35; }
+    .rank-block.block-ghost {
+      position: fixed;
+      z-index: 40;
+      margin: 0;
+      pointer-events: none;
+      box-shadow: 0 16px 36px rgba(20, 16, 12, 0.34);
+    }
     .rank-list {
       position: relative;
       flex: 1;
@@ -945,6 +974,16 @@
         const section = document.createElement("section");
         section.className = "rank-block";
         section.dataset.block = block.key;
+        if (block.key === "rank") {
+          const edge = document.createElement("div");
+          edge.className = "rank-edge";
+          edge.setAttribute("role", "button");
+          edge.setAttribute("aria-label", "按住上沿，拖到今日做");
+          const grip = document.createElement("span");
+          edge.appendChild(grip);
+          section.appendChild(edge);
+          bindBlockPromote(edge);
+        }
         const title = document.createElement("div");
         title.className = "rank-title";
         title.textContent = blockDateText(block);
@@ -1521,6 +1560,141 @@
         if (row !== except) closeRowSwipe(row);
       });
     }
+    let blockLift = null;
+    function promoteTomorrowBlock() {
+      const page = current();
+      if (!page || page.kind !== "ranked" || !page.blocks) return;
+      page.blocks.do = normalizeRows(page.blocks.rank);
+      page.blocks.rank = normalizeRows(null);
+      save();
+      boardMode = "";
+      paint();
+    }
+    function bindBlockPromote(edge) {
+      const block = edge.closest(".rank-block");
+      let tracking = false;
+      let armed = false;
+      let startX = 0;
+      let startY = 0;
+      let pointerType = null;
+      let pointerId = null;
+      function stop() {
+        tracking = false;
+        window.removeEventListener("touchmove", onTouchMove);
+        window.removeEventListener("touchend", onTouchEnd);
+        window.removeEventListener("touchcancel", onTouchEnd);
+        window.removeEventListener("pointermove", onPointerMove);
+        window.removeEventListener("pointerup", onPointerEnd);
+        window.removeEventListener("pointercancel", onPointerEnd);
+      }
+      function begin(x, y, type, id) {
+        if (rowDrag || blockLift) return;
+        tracking = true;
+        armed = false;
+        startX = x;
+        startY = y;
+        pointerType = type;
+        pointerId = id;
+      }
+      function move(x, y, event) {
+        if (!tracking) return;
+        const dx = x - startX;
+        const dy = y - startY;
+        if (!armed) {
+          if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+          if (dy > -8 || Math.abs(dx) > Math.abs(dy)) {
+            tracking = false;
+            stop();
+            return;
+          }
+          armed = true;
+          liftTomorrowBlock(block, startX, startY);
+        }
+        if (!blockLift) return;
+        if (event && event.cancelable) event.preventDefault();
+        placeTomorrowBlock(x, y);
+      }
+      function end() {
+        if (!tracking && !blockLift) return;
+        tracking = false;
+        stop();
+        finishTomorrowBlock();
+      }
+      function onTouchMove(e) {
+        if (pointerType !== "touch") return;
+        const t = e.touches[0];
+        if (t) move(t.clientX, t.clientY, e);
+      }
+      function onTouchEnd() {
+        if (pointerType !== "touch") return;
+        end();
+      }
+      function onPointerMove(e) {
+        if (pointerType !== "mouse" || e.pointerId !== pointerId) return;
+        move(e.clientX, e.clientY, e);
+      }
+      function onPointerEnd(e) {
+        if (pointerType !== "mouse" || e.pointerId !== pointerId) return;
+        end();
+      }
+      edge.addEventListener("touchstart", (e) => {
+        if (e.touches.length !== 1) return;
+        const t = e.touches[0];
+        begin(t.clientX, t.clientY, "touch", null);
+        window.addEventListener("touchmove", onTouchMove, { passive: false });
+        window.addEventListener("touchend", onTouchEnd);
+        window.addEventListener("touchcancel", onTouchEnd);
+      }, { passive: true });
+      edge.addEventListener("pointerdown", (e) => {
+        if (e.pointerType === "touch" || e.button !== 0) return;
+        begin(e.clientX, e.clientY, "mouse", e.pointerId);
+        window.addEventListener("pointermove", onPointerMove);
+        window.addEventListener("pointerup", onPointerEnd);
+        window.addEventListener("pointercancel", onPointerEnd);
+      });
+    }
+    function liftTomorrowBlock(block, x, y) {
+      closeRowSwipes();
+      const rect = block.getBoundingClientRect();
+      const top = document.querySelector('.rank-block[data-block="do"]');
+      const ghost = block.cloneNode(true);
+      ghost.classList.add("block-ghost");
+      ghost.querySelectorAll("textarea").forEach((area, i) => {
+        const src = block.querySelectorAll("textarea")[i];
+        if (src) area.value = src.value;
+      });
+      ghost.style.left = rect.left + "px";
+      ghost.style.top = rect.top + "px";
+      ghost.style.width = rect.width + "px";
+      ghost.style.height = rect.height + "px";
+      ghost.style.background = block.style.background;
+      ghost.style.color = block.style.color;
+      document.body.appendChild(ghost);
+      block.classList.add("lifting");
+      blockLift = {
+        block: block,
+        ghost: ghost,
+        startX: x,
+        startY: y,
+        origin: rect,
+        top: top ? top.getBoundingClientRect() : null
+      };
+    }
+    function placeTomorrowBlock(x, y) {
+      const d = blockLift;
+      if (!d) return;
+      d.ghost.style.transform = "translate3d(" + (x - d.startX) + "px, " + (y - d.startY) + "px, 0)";
+    }
+    function finishTomorrowBlock() {
+      const d = blockLift;
+      blockLift = null;
+      if (!d) return;
+      const ghostBox = d.ghost.getBoundingClientRect();
+      const promote = d.top && ghostBox.top < d.origin.top - 36 && ghostBox.top < d.top.bottom - 12;
+      d.ghost.remove();
+      if (d.block) d.block.classList.remove("lifting");
+      if (promote) promoteTomorrowBlock();
+    }
     function bindRowSwipe(row) {
       const slide = row.querySelector(".rank-slide");
       let startX = 0;
@@ -1856,7 +2030,7 @@
     let touchY = 0;
     board.addEventListener("touchstart", (e) => {
       const origin = e.target && e.target.nodeType === 1 ? e.target : (e.target && e.target.parentElement);
-      if (origin && origin.closest("textarea, .rank-handle")) { touchX = 0; return; }
+      if (origin && origin.closest("textarea, .rank-handle, .rank-edge")) { touchX = 0; return; }
       touchX = e.changedTouches[0].clientX;
       touchY = e.changedTouches[0].clientY;
     }, { passive: true });
