@@ -1010,12 +1010,14 @@
           area.autocomplete = "off";
           area.setAttribute("aria-label", block.label + "，" + num);
           area.addEventListener("input", () => {
+            fitRankText(area);
             const page = current();
             if (!page.blocks || !page.blocks[block.key]) return;
             const values = [...list.querySelectorAll(".rank-row:not(.slot) textarea")].map((el) => el.value);
             page.blocks[block.key] = normalizeRows(values);
             save();
           });
+          watchRankText(area);
           const clear = document.createElement("button");
           clear.type = "button";
           clear.className = "rank-clear";
@@ -1078,9 +1080,68 @@
           }
           const area = row.querySelector("textarea");
           if (area && document.activeElement !== area) area.value = rows[i];
-          if (area) area.setAttribute("aria-label", block.label + "，" + NUM_LABELS[i]);
+          if (area) {
+            area.setAttribute("aria-label", block.label + "，" + NUM_LABELS[i]);
+            fitRankText(area);
+          }
         });
       });
+    }
+    const RANK_TEXT_MIN_PX = 8;
+    const rankFitting = new WeakSet();
+    function rankTextMaxPx() {
+      const root = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+      return 1.25 * root;
+    }
+    function rankTextFits(area) {
+      return area.scrollHeight <= area.clientHeight && area.scrollWidth <= area.clientWidth;
+    }
+    function fitRankText(area) {
+      if (!area || area.readOnly || rankFitting.has(area)) return;
+      if (area.clientHeight < 8 || area.clientWidth < 8) return;
+      rankFitting.add(area);
+      try {
+        const maxPx = rankTextMaxPx();
+        if (!area.value) {
+          if (area.style.fontSize) area.style.fontSize = "";
+          return;
+        }
+        area.style.fontSize = maxPx + "px";
+        if (rankTextFits(area)) {
+          area.style.fontSize = "";
+          return;
+        }
+        let lo = RANK_TEXT_MIN_PX;
+        let hi = maxPx;
+        let best = RANK_TEXT_MIN_PX;
+        for (let i = 0; i < 14; i++) {
+          const mid = (lo + hi) / 2;
+          area.style.fontSize = mid + "px";
+          if (rankTextFits(area)) {
+            best = mid;
+            lo = mid;
+          } else hi = mid;
+        }
+        let size = Math.floor(best * 10) / 10;
+        if (size < RANK_TEXT_MIN_PX) size = RANK_TEXT_MIN_PX;
+        area.style.fontSize = size + "px";
+        while (!rankTextFits(area) && size > RANK_TEXT_MIN_PX) {
+          size = Math.max(RANK_TEXT_MIN_PX, Math.round((size - 0.1) * 10) / 10);
+          area.style.fontSize = size + "px";
+        }
+      } finally {
+        rankFitting.delete(area);
+      }
+    }
+    let rankFitObserver = null;
+    function watchRankText(area) {
+      if (typeof ResizeObserver !== "function") return;
+      if (!rankFitObserver) {
+        rankFitObserver = new ResizeObserver((entries) => {
+          entries.forEach((entry) => fitRankText(entry.target));
+        });
+      }
+      rankFitObserver.observe(area);
     }
     let deleteMode = false;
     let blockNextTabClick = false;
