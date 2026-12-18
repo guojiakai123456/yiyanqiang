@@ -99,7 +99,7 @@
       font-weight: 800;
       letter-spacing: 0.02em;
       line-height: 1.35;
-      opacity: 0.95;
+      color: #1a1714;
     }
     .expand {
       appearance: none;
@@ -121,7 +121,7 @@
       width: 100%;
       border: 0;
       background: transparent;
-      color: inherit;
+      color: #fffaf3;
       font: inherit;
       font-size: 1.05rem;
       font-weight: 600;
@@ -260,15 +260,17 @@
       min-width: 0;
       min-height: 0;
       border: 0;
-      background: transparent;
-      color: inherit;
+      color: #fffaf3;
       font: inherit;
       font-size: 1.25rem;
       font-weight: 650;
       line-height: 1.35;
       resize: none;
       outline: none;
-      padding: 6px 8px 6px 0;
+      margin: 3px 4px 3px 0;
+      padding: 6px 8px;
+      border-radius: 10px;
+      background: rgba(255, 250, 243, 0.24);
       overflow-y: auto;
       -webkit-overflow-scrolling: touch;
       touch-action: pan-y;
@@ -1993,7 +1995,7 @@
       detailText.value = page.bars[key] || "";
       const i = BARS.findIndex((b) => b.key === key);
       detailText.style.background = shade(page.color, -0.06 * Math.max(0, i));
-      detailText.style.color = page.ink;
+      detailText.style.color = "#fffaf3";
       detailView.classList.add("open");
       detailText.focus();
     }
