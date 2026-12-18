@@ -334,12 +334,14 @@
       display: flex;
       gap: 8px;
       overflow-x: auto;
-      scroll-snap-type: x proximity;
+      scroll-snap-type: none;
       -webkit-overflow-scrolling: touch;
       overscroll-behavior-x: contain;
       scrollbar-width: none;
+      touch-action: pan-x;
     }
-    .tabs.reordering {
+    .tabs.reordering,
+    .dock.deleting .tabs {
       scroll-snap-type: none;
       touch-action: none;
     }
@@ -367,7 +369,7 @@
       -webkit-user-select: none;
       user-select: none;
       -webkit-touch-callout: none;
-      touch-action: manipulation;
+      touch-action: pan-x;
     }
     .tab-label {
       display: block;
@@ -922,7 +924,7 @@
       dock.classList.toggle("deleting", deleteMode);
       dock.classList.toggle("solo", state.pages.length <= 1);
       if (state.pages.length <= 1) hint.textContent = "只剩这一页，不能删除。点空白处取消";
-      else hint.textContent = "点 × 删除这一页，点空白处取消";
+      else hint.textContent = "按住标题左右拖动。点 × 删除，点空白处取消";
     }
     function setDeleteMode(on) {
       deleteMode = !!on;
@@ -935,70 +937,137 @@
       let timer = null;
       let startX = 0;
       let startY = 0;
+      let lastX = 0;
       let moved = false;
+      let tracking = false;
+      let pointerType = null;
+      let pointerId = null;
       function clearTimer() {
         if (timer) { clearTimeout(timer); timer = null; }
       }
-      function arm(x, y) {
+      function stopTracking() {
+        tracking = false;
+        window.removeEventListener("touchmove", onTrackTouchMove);
+        window.removeEventListener("touchend", onTrackTouchEnd);
+        window.removeEventListener("touchcancel", onTrackTouchEnd);
+        window.removeEventListener("pointermove", onTrackPointerMove);
+        window.removeEventListener("pointerup", onTrackPointerEnd);
+        window.removeEventListener("pointercancel", onTrackPointerEnd);
+      }
+      function arm(x, y, type, id) {
         clearTimer();
         blockNextTabClick = false;
         moved = false;
+        tracking = true;
+        pointerType = type;
+        pointerId = id;
         startX = x;
         startY = y;
+        lastX = x;
         timer = setTimeout(() => {
           timer = null;
-          if (moved || tabDrag) return;
+          if (!tracking || moved || tabDrag) return;
           blockNextTabClick = true;
-          setDeleteMode(!deleteMode);
+          setDeleteMode(true);
         }, HOLD_MS);
       }
-      function noteMove(x, y, pointerType, pointerId) {
+      function consider(x, y, event) {
+        if (!tracking || tabDrag) return;
         const dx = x - startX;
         const dy = y - startY;
-        if (reorderable && !deleteMode && !tabDrag && Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy) + 2) {
+        const step = x - lastX;
+        lastX = x;
+        if (reorderable && deleteMode && Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(dy)) {
           moved = true;
           clearTimer();
           blockNextTabClick = true;
-          startTabDrag(wrap, x, y, pointerType, pointerId, startX, startY);
+          if (event && event.cancelable) event.preventDefault();
+          const type = pointerType;
+          const id = pointerId;
+          const originX = startX;
+          const originY = startY;
+          startTabDrag(wrap, x, y, type, id, originX, originY);
+          return;
+        }
+        if (!deleteMode && reorderable && Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(dy)) {
+          if (event && event.cancelable) event.preventDefault();
+          tabs.style.scrollSnapType = "none";
+          tabs.scrollLeft -= step;
+          moved = true;
+          clearTimer();
+          blockNextTabClick = true;
           return;
         }
         if (Math.hypot(dx, dy) > 12) {
           moved = true;
           clearTimer();
+          if (!deleteMode) blockNextTabClick = true;
         }
+      }
+      function onTrackTouchMove(e) {
+        if (pointerType !== "touch") return;
+        const t = e.touches[0];
+        if (!t) return;
+        if (tabDrag && tabDrag.pointerType === "touch") {
+          if (e.cancelable) e.preventDefault();
+          onTabMove(t.clientX, t.clientY);
+          return;
+        }
+        if (!tracking) return;
+        consider(t.clientX, t.clientY, e);
+      }
+      function onTrackTouchEnd(e) {
+        if (pointerType !== "touch") return;
+        if (tabDrag && tabDrag.pointerType === "touch") {
+          finishTabDrag();
+          clearTimer();
+          stopTracking();
+          return;
+        }
+        const suppress = blockNextTabClick || moved;
+        clearTimer();
+        stopTracking();
+        if (suppress && e.cancelable) e.preventDefault();
+      }
+      function onTrackPointerMove(e) {
+        if (pointerType !== "mouse" || e.pointerId !== pointerId) return;
+        if (tabDrag && tabDrag.pointerType === "mouse") {
+          e.preventDefault();
+          onTabMove(e.clientX, e.clientY);
+          return;
+        }
+        if (!tracking) return;
+        consider(e.clientX, e.clientY, e);
+      }
+      function onTrackPointerEnd(e) {
+        if (pointerType !== "mouse" || e.pointerId !== pointerId) return;
+        if (tabDrag && tabDrag.pointerType === "mouse") {
+          finishTabDrag();
+          clearTimer();
+          stopTracking();
+          return;
+        }
+        clearTimer();
+        stopTracking();
       }
       btn.addEventListener("contextmenu", (e) => e.preventDefault());
       btn.addEventListener("selectstart", (e) => e.preventDefault());
       btn.addEventListener("touchstart", (e) => {
         if (e.touches.length !== 1) return;
         const t = e.touches[0];
-        arm(t.clientX, t.clientY);
+        arm(t.clientX, t.clientY, "touch", null);
+        window.addEventListener("touchmove", onTrackTouchMove, { passive: false });
+        window.addEventListener("touchend", onTrackTouchEnd);
+        window.addEventListener("touchcancel", onTrackTouchEnd);
       }, { passive: true });
-      btn.addEventListener("touchmove", (e) => {
-        const t = e.touches[0];
-        if (t) noteMove(t.clientX, t.clientY, "touch", null);
-      }, { passive: true });
-      btn.addEventListener("touchend", (e) => {
-        const fired = blockNextTabClick && !moved;
-        clearTimer();
-        if (fired && e.cancelable) e.preventDefault();
-      }, { passive: false });
-      btn.addEventListener("touchcancel", clearTimer);
       btn.addEventListener("pointerdown", (e) => {
         if (e.pointerType === "touch") return;
         if (e.button !== 0) return;
-        arm(e.clientX, e.clientY);
+        arm(e.clientX, e.clientY, "mouse", e.pointerId);
+        window.addEventListener("pointermove", onTrackPointerMove);
+        window.addEventListener("pointerup", onTrackPointerEnd);
+        window.addEventListener("pointercancel", onTrackPointerEnd);
       });
-      btn.addEventListener("pointermove", (e) => {
-        if (e.pointerType === "touch") return;
-        noteMove(e.clientX, e.clientY, "mouse", e.pointerId);
-      });
-      const endPointer = (e) => {
-        if (e.pointerType === "touch") return;
-        clearTimer();
-      };
-      btn.addEventListener("pointerup", endPointer);
-      btn.addEventListener("pointercancel", endPointer);
     }
     function makeTab(p, page, reorderable) {
       const wrap = document.createElement("div");
@@ -1069,7 +1138,7 @@
       const t = e.touches[0];
       if (t) onTabMove(t.clientX, t.clientY);
     }
-    function onTabTouchEnd() {
+    function onTabTouchEnd(e) {
       if (!tabDrag || tabDrag.pointerType !== "touch") return;
       finishTabDrag();
     }
@@ -1093,7 +1162,7 @@
       placeDraggedTab(d);
     }
     function startTabDrag(wrap, x, y, pointerType, pointerId, originX, originY) {
-      if (tabDrag || deleteMode || rowDrag) return false;
+      if (tabDrag || rowDrag) return false;
       tabDrag = {
         wrap,
         pointerType,
@@ -1105,15 +1174,6 @@
         lifted: false,
         finishing: false
       };
-      if (pointerType === "touch") {
-        window.addEventListener("touchmove", onTabTouchMove, { passive: false });
-        window.addEventListener("touchend", onTabTouchEnd);
-        window.addEventListener("touchcancel", onTabTouchEnd);
-      } else {
-        window.addEventListener("pointermove", onTabPointerMove);
-        window.addEventListener("pointerup", onTabPointerUp);
-        window.addEventListener("pointercancel", onTabPointerUp);
-      }
       onTabMove(x, y);
       return true;
     }
