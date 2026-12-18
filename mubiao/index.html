@@ -165,11 +165,46 @@
       min-height: 0;
       display: flex;
       align-items: stretch;
-      gap: 4px;
       border-radius: 12px;
       background: rgba(255, 250, 243, 0.14);
       position: relative;
+      overflow: hidden;
       transition: transform 220ms cubic-bezier(0.22, 0.9, 0.24, 1);
+    }
+    .rank-clip {
+      position: relative;
+      flex: 1;
+      min-width: 0;
+      overflow: hidden;
+      display: flex;
+    }
+    .rank-slide {
+      position: relative;
+      z-index: 1;
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      align-items: stretch;
+      transition: transform 180ms ease;
+      touch-action: pan-y;
+    }
+    .rank-row.open .rank-slide { transform: translateX(-72px); }
+    .rank-clear {
+      position: absolute;
+      z-index: 0;
+      top: 0;
+      right: 0;
+      bottom: 0;
+      width: 72px;
+      margin: 0;
+      padding: 0;
+      border: 0;
+      background: #fffaf3;
+      color: #C0392B;
+      font: inherit;
+      font-size: 1rem;
+      font-weight: 800;
+      cursor: pointer;
     }
     .rank-handle {
       flex: 0 0 48px;
@@ -919,6 +954,10 @@
         NUM_LABELS.forEach((num) => {
           const row = document.createElement("div");
           row.className = "rank-row";
+          const clip = document.createElement("div");
+          clip.className = "rank-clip";
+          const slide = document.createElement("div");
+          slide.className = "rank-slide";
           const handle = document.createElement("div");
           handle.className = "rank-handle";
           handle.setAttribute("role", "button");
@@ -934,9 +973,25 @@
             page.blocks[block.key] = normalizeRows(values);
             save();
           });
+          const clear = document.createElement("button");
+          clear.type = "button";
+          clear.className = "rank-clear";
+          clear.textContent = "清除";
+          clear.setAttribute("aria-label", "清除" + block.label + "第" + num + "行");
+          clear.addEventListener("click", (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            area.value = "";
+            area.dispatchEvent(new Event("input", { bubbles: true }));
+            closeRowSwipe(row);
+          });
+          slide.appendChild(area);
+          clip.appendChild(slide);
+          clip.appendChild(clear);
           row.appendChild(handle);
-          row.appendChild(area);
+          row.appendChild(clip);
           bindRankHandle(handle);
+          bindRowSwipe(row);
           list.appendChild(row);
         });
         section.appendChild(title);
@@ -968,6 +1023,9 @@
         if (!section) return;
         section.style.background = block.color;
         section.style.color = block.ink;
+        section.querySelectorAll(".rank-slide").forEach((slide) => {
+          slide.style.background = block.color;
+        });
         const rows = normalizeRows(blocks[block.key]);
         section.querySelectorAll(".rank-row:not(.slot)").forEach((row, i) => {
           const handle = row.querySelector(".rank-handle");
@@ -1449,7 +1507,115 @@
       }
       placeDraggedRow(d);
     }
+    const ROW_SWIPE = 72;
+    function closeRowSwipe(row) {
+      if (!row) return;
+      row.classList.remove("open");
+      const slide = row.querySelector(".rank-slide");
+      if (!slide) return;
+      slide.style.transition = "";
+      slide.style.transform = "";
+    }
+    function closeRowSwipes(except) {
+      document.querySelectorAll(".rank-row.open").forEach((row) => {
+        if (row !== except) closeRowSwipe(row);
+      });
+    }
+    function bindRowSwipe(row) {
+      const slide = row.querySelector(".rank-slide");
+      let startX = 0;
+      let startY = 0;
+      let lastX = 0;
+      let tracking = false;
+      let horizontal = false;
+      function currentX() {
+        const match = /translateX\((-?\d+(?:\.\d+)?)px\)/.exec(slide.style.transform || "");
+        if (match) return Number(match[1]);
+        return row.classList.contains("open") ? -ROW_SWIPE : 0;
+      }
+      function setX(x) {
+        const next = Math.max(-ROW_SWIPE, Math.min(0, x));
+        slide.style.transition = "none";
+        slide.style.transform = "translateX(" + next + "px)";
+      }
+      function settle() {
+        const x = currentX();
+        slide.style.transition = "";
+        slide.style.transform = "";
+        row.classList.toggle("open", x < -ROW_SWIPE / 2);
+      }
+      function onMove(x, y, event) {
+        if (!tracking || rowDrag) return;
+        const dx = x - startX;
+        const dy = y - startY;
+        if (!horizontal) {
+          if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+          if (Math.abs(dy) >= Math.abs(dx)) {
+            tracking = false;
+            return;
+          }
+          horizontal = true;
+          closeRowSwipes(row);
+        }
+        if (event && event.cancelable) event.preventDefault();
+        const base = row.classList.contains("open") ? -ROW_SWIPE : 0;
+        setX(base + (x - lastX) + (currentX() - base));
+        lastX = x;
+      }
+      function onEnd() {
+        if (!tracking) return;
+        tracking = false;
+        if (horizontal) settle();
+        horizontal = false;
+      }
+      slide.addEventListener("touchstart", (e) => {
+        if (e.touches.length !== 1 || e.target.closest(".rank-handle") || rowDrag) return;
+        const t = e.touches[0];
+        startX = t.clientX;
+        startY = t.clientY;
+        lastX = t.clientX;
+        tracking = true;
+        horizontal = false;
+        window.addEventListener("touchmove", onTouchMove, { passive: false });
+        window.addEventListener("touchend", onTouchEnd);
+        window.addEventListener("touchcancel", onTouchEnd);
+      }, { passive: true });
+      function onTouchMove(e) {
+        const t = e.touches[0];
+        if (t) onMove(t.clientX, t.clientY, e);
+      }
+      function onTouchEnd() {
+        window.removeEventListener("touchmove", onTouchMove);
+        window.removeEventListener("touchend", onTouchEnd);
+        window.removeEventListener("touchcancel", onTouchEnd);
+        onEnd();
+      }
+      slide.addEventListener("pointerdown", (e) => {
+        if (e.pointerType === "touch" || e.button !== 0) return;
+        if (e.target.closest(".rank-handle") || rowDrag) return;
+        startX = e.clientX;
+        startY = e.clientY;
+        lastX = e.clientX;
+        tracking = true;
+        horizontal = false;
+        window.addEventListener("pointermove", onPointerMove);
+        window.addEventListener("pointerup", onPointerEnd);
+        window.addEventListener("pointercancel", onPointerEnd);
+      });
+      function onPointerMove(e) {
+        if (e.pointerType === "touch") return;
+        onMove(e.clientX, e.clientY, e);
+      }
+      function onPointerEnd(e) {
+        if (e.pointerType === "touch") return;
+        window.removeEventListener("pointermove", onPointerMove);
+        window.removeEventListener("pointerup", onPointerEnd);
+        window.removeEventListener("pointercancel", onPointerEnd);
+        onEnd();
+      }
+    }
     function liftRankRow(d) {
+      closeRowSwipes();
       const row = d.row;
       const list = d.list;
       const rect = row.getBoundingClientRect();
