@@ -1135,7 +1135,7 @@
       const blockH = probe.getBoundingClientRect().height;
       const lineBox = fontPx * lineHeight;
       const lines = Math.max(1, Math.round(blockH / lineBox));
-      const tooWide = probe.scrollWidth > innerW + 1;
+      const tooWide = probe.scrollWidth > innerW;
       return { lines: lines, blockH: blockH, innerW: innerW, tooWide: tooWide };
     }
     function rankTextApply(area, fontPx, lineHeight, padTop, padBottom) {
@@ -1156,9 +1156,12 @@
         const single = rankTextMeasure(area, maxPx, 1.35);
         if (single.lines <= 1 && !single.tooWide) return;
         const room = area.clientHeight - RANK_TEXT_PAD_MIN * 2;
+        function boxOverflows() {
+          return area.scrollHeight > area.clientHeight || area.scrollWidth > area.clientWidth;
+        }
         function fits(fontPx, lineHeight) {
           const measured = rankTextMeasure(area, fontPx, lineHeight);
-          return !measured.tooWide && measured.blockH <= room + 0.5;
+          return !measured.tooWide && measured.blockH <= room;
         }
         let lo = RANK_TEXT_MIN_PX;
         let hi = maxPx;
@@ -1187,13 +1190,15 @@
         const padTop = slack / 2;
         const padBottom = slack - padTop;
         rankTextApply(area, size, lineHeight, padTop, padBottom);
-        if (area.scrollHeight > area.clientHeight + 1 || area.scrollWidth > area.clientWidth + 1) {
-          while (size > RANK_TEXT_MIN_PX && (area.scrollHeight > area.clientHeight + 1 || area.scrollWidth > area.clientWidth + 1)) {
+        while (boxOverflows()) {
+          if (lineHeight > RANK_TEXT_LH_MIN) {
+            lineHeight = Math.max(RANK_TEXT_LH_MIN, Math.round((lineHeight - 0.01) * 100) / 100);
+          } else if (size > RANK_TEXT_MIN_PX) {
             size = Math.max(RANK_TEXT_MIN_PX, Math.round((size - 0.1) * 10) / 10);
-            const again = rankTextMeasure(area, size, lineHeight);
-            const slackAgain = Math.max(RANK_TEXT_PAD_MIN * 2, area.clientHeight - again.blockH);
-            rankTextApply(area, size, lineHeight, slackAgain / 2, slackAgain - slackAgain / 2);
-          }
+          } else break;
+          const again = rankTextMeasure(area, size, lineHeight);
+          const slackAgain = Math.max(RANK_TEXT_PAD_MIN * 2, area.clientHeight - again.blockH);
+          rankTextApply(area, size, lineHeight, slackAgain / 2, slackAgain - slackAgain / 2);
         }
       } finally {
         rankFitting.delete(area);

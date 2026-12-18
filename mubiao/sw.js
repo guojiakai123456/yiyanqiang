@@ -1,4 +1,4 @@
-const CACHE = "mubiao-v17";
+const CACHE = "mubiao-v18";
 const ASSETS = [
   "./",
   "./index.html",
