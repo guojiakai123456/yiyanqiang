@@ -2,6 +2,7 @@
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data: blob:; font-src data:; connect-src 'self'; worker-src 'self'; manifest-src 'self'">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#f3eee6">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -94,11 +95,11 @@
     .bar label {
       flex: 1;
       min-width: 0;
-      font-size: 0.72rem;
-      font-weight: 700;
+      font-size: 1rem;
+      font-weight: 800;
       letter-spacing: 0.02em;
-      line-height: 1.3;
-      opacity: 0.92;
+      line-height: 1.35;
+      opacity: 0.95;
     }
     .expand {
       appearance: none;
@@ -375,6 +376,19 @@
       display: block;
       overflow: hidden;
       text-overflow: ellipsis;
+    }
+    .tab.tab-with-dates {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 1px;
+      line-height: 1.15;
+    }
+    .tab-dates {
+      font-size: 0.72rem;
+      font-weight: 650;
+      letter-spacing: 0;
+      opacity: 0.95;
     }
     .tab.on { border-color: var(--ink); }
     .tab-wrap.reorderable .tab { touch-action: none; }
@@ -838,6 +852,58 @@
         board.appendChild(section);
       });
     }
+    function shanghaiParts(date) {
+      const parts = new Intl.DateTimeFormat("en-GB", {
+        timeZone: "Asia/Shanghai",
+        year: "numeric", month: "numeric", day: "numeric",
+        hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23"
+      }).formatToParts(date);
+      const get = (type) => parts.find((p) => p.type === type).value;
+      return {
+        year: get("year"),
+        month: String(Number(get("month"))),
+        day: String(Number(get("day"))),
+        hour: get("hour"),
+        minute: get("minute"),
+        second: get("second")
+      };
+    }
+    function shanghaiDay(offset) {
+      const part = shanghaiParts(new Date(Date.now() + offset * 86400000));
+      return {
+        key: part.year + "-" + part.month + "-" + part.day,
+        label: part.month + "月" + part.day + "日",
+        short: part.month + "/" + part.day
+      };
+    }
+    function blockDateText(block) {
+      const when = shanghaiDay(block.key === "rank" ? 1 : 0);
+      return block.label + " " + when.label;
+    }
+    function tabDateText() {
+      return shanghaiDay(0).short + " · " + shanghaiDay(1).short;
+    }
+    function refreshDates() {
+      document.querySelectorAll(".rank-title").forEach((el) => {
+        const section = el.closest(".rank-block");
+        const block = RANK_BLOCKS.find((item) => item.key === (section && section.dataset.block));
+        if (block) el.textContent = blockDateText(block);
+      });
+      document.querySelectorAll(".tab-dates").forEach((el) => {
+        el.textContent = tabDateText();
+      });
+    }
+    let dateClock = 0;
+    function armDateClock() {
+      refreshDates();
+      const part = shanghaiParts(new Date());
+      const remain = ((23 - Number(part.hour)) * 3600 + (59 - Number(part.minute)) * 60 + (60 - Number(part.second))) * 1000 + 800;
+      clearTimeout(dateClock);
+      dateClock = setTimeout(() => {
+        refreshDates();
+        armDateClock();
+      }, Math.max(1000, remain));
+    }
     function buildRanked() {
       board.innerHTML = "";
       RANK_BLOCKS.forEach((block) => {
@@ -846,7 +912,7 @@
         section.dataset.block = block.key;
         const title = document.createElement("div");
         title.className = "rank-title";
-        title.textContent = block.label;
+        title.textContent = blockDateText(block);
         const list = document.createElement("div");
         list.className = "rank-list";
         list.dataset.block = block.key;
@@ -1082,6 +1148,13 @@
       label.className = "tab-label";
       label.textContent = p.title || "未命名";
       btn.appendChild(label);
+      if (!reorderable) {
+        const dates = document.createElement("span");
+        dates.className = "tab-dates";
+        dates.textContent = tabDateText();
+        btn.classList.add("tab-with-dates");
+        btn.appendChild(dates);
+      }
       const remove = document.createElement("button");
       remove.type = "button";
       remove.className = "tab-delete";
@@ -1332,6 +1405,7 @@
       if (page.kind === "ranked") paintRanked(page);
       else paintBars(page);
       paintTabs(page);
+      refreshDates();
     }
     let rowDrag = null;
     function disarmRowDrag() {
@@ -1940,8 +2014,40 @@
       }
     });
 
+    function liftHostMarks() {
+      const hits = [];
+      document.querySelectorAll("a, div, span, p").forEach((el) => {
+        if (el.closest("header, main, nav, .sheet, .menu, .detail, .mask")) return;
+        const text = (el.innerText || el.textContent || "").replace(/\s+/g, " ").trim();
+        if (!text || text.length > 80) return;
+        if (!/Report abuse|Published with|deed\.page/i.test(text)) return;
+        hits.push(el);
+      });
+      const leaves = hits.filter((el) => !hits.some((other) => other !== el && el.contains(other)));
+      leaves.forEach((el, i) => {
+        el.style.setProperty("position", "fixed", "important");
+        el.style.setProperty("top", (6 + i * 18) + "px", "important");
+        el.style.setProperty("bottom", "auto", "important");
+        el.style.setProperty("left", "8px", "important");
+        el.style.setProperty("right", "auto", "important");
+        el.style.setProperty("z-index", "8", "important");
+      });
+    }
     if (migrated || !localStorage.getItem(KEY)) save();
     paint();
+    armDateClock();
+    setInterval(refreshDates, 60000);
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") refreshDates();
+    });
+    liftHostMarks();
+    if (window.MutationObserver && document.body) {
+      let liftTimer = 0;
+      new MutationObserver(() => {
+        clearTimeout(liftTimer);
+        liftTimer = setTimeout(liftHostMarks, 50);
+      }).observe(document.body, { childList: true, subtree: true });
+    }
   </script>
 </body>
 </html>
