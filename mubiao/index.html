@@ -1088,9 +1088,6 @@
         });
       });
     }
-    const RANK_TEXT_LH_MIN = 1.05;
-    const RANK_TEXT_LH_MAX = 1.15;
-    const RANK_TEXT_PAD_MIN = 1;
     const rankFitting = new WeakSet();
     let rankTextProbe = null;
     function rankTextMaxPx() {
@@ -1155,32 +1152,42 @@
         const maxPx = rankTextMaxPx();
         const single = rankTextMeasure(area, maxPx, 1.35);
         if (single.lines <= 1 && !single.tooWide) return;
-        const size = Math.max(16, maxPx);
-        const room = area.clientHeight - RANK_TEXT_PAD_MIN * 2;
-        function fits(lineHeight) {
-          const measured = rankTextMeasure(area, size, lineHeight);
-          return !measured.tooWide && measured.blockH <= room;
+        const floorPx = 16;
+        const sizeMax = Math.max(floorPx, maxPx);
+        function boxFits() {
+          return area.scrollHeight <= area.clientHeight && area.scrollWidth <= area.clientWidth;
         }
-        let lineHeight = RANK_TEXT_LH_MIN;
-        if (fits(lineHeight)) {
-          for (let step = 1; step <= 10; step++) {
-            const next = Math.round((RANK_TEXT_LH_MIN + step * 0.01) * 100) / 100;
-            if (next > RANK_TEXT_LH_MAX) break;
-            if (!fits(next)) break;
-            lineHeight = next;
-          }
-          const measured = rankTextMeasure(area, size, lineHeight);
-          const slack = Math.max(RANK_TEXT_PAD_MIN * 2, area.clientHeight - measured.blockH);
-          rankTextApply(area, size, lineHeight, slack / 2, slack - slack / 2);
-          while ((area.scrollHeight > area.clientHeight || area.scrollWidth > area.clientWidth) && lineHeight > RANK_TEXT_LH_MIN) {
-            lineHeight = Math.max(RANK_TEXT_LH_MIN, Math.round((lineHeight - 0.01) * 100) / 100);
-            const again = rankTextMeasure(area, size, lineHeight);
-            const slackAgain = Math.max(RANK_TEXT_PAD_MIN * 2, area.clientHeight - again.blockH);
-            rankTextApply(area, size, lineHeight, slackAgain / 2, slackAgain - slackAgain / 2);
-          }
-        } else {
-          rankTextApply(area, size, RANK_TEXT_LH_MIN, RANK_TEXT_PAD_MIN, RANK_TEXT_PAD_MIN);
+        function tryFit(size, lineHeight, pad) {
+          rankTextApply(area, size, lineHeight, pad, pad);
+          return boxFits();
         }
+        function fillAt(size, tight) {
+          if (!tryFit(size, tight, 0)) return false;
+          let bestLh = tight;
+          for (let step = 1; step <= 45; step++) {
+            const lineHeight = Math.round((tight + step * 0.01) * 100) / 100;
+            if (lineHeight > 1.35) break;
+            if (!tryFit(size, lineHeight, 0)) break;
+            bestLh = lineHeight;
+          }
+          rankTextApply(area, size, bestLh, 0, 0);
+          return boxFits();
+        }
+        const lines = rankTextMeasure(area, sizeMax, 1).lines;
+        if (lines <= 2) {
+          if (!fillAt(sizeMax, 1)) rankTextApply(area, sizeMax, 1, 0, 0);
+          return;
+        }
+        let size = sizeMax;
+        let placed = false;
+        while (size >= floorPx) {
+          if (fillAt(size, 1)) {
+            placed = true;
+            break;
+          }
+          size = Math.round((size - 0.1) * 10) / 10;
+        }
+        if (!placed && !fillAt(floorPx, 0.9)) rankTextApply(area, floorPx, 0.9, 0, 0);
       } finally {
         rankFitting.delete(area);
       }
