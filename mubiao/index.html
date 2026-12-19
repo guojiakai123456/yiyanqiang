@@ -2,7 +2,8 @@
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data: blob:; font-src data:; connect-src 'self'; worker-src 'self'; manifest-src 'self'">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <meta name="theme-color" content="#f3eee6">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
@@ -31,6 +32,7 @@
       background: var(--paper);
       color: var(--ink);
       font-family: "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Source Han Sans SC", "Microsoft YaHei", system-ui, sans-serif;
+      touch-action: manipulation;
     }
     body {
       height: 100dvh;
@@ -94,11 +96,11 @@
     .bar label {
       flex: 1;
       min-width: 0;
-      font-size: 0.72rem;
-      font-weight: 700;
+      font-size: 1rem;
+      font-weight: 800;
       letter-spacing: 0.02em;
-      line-height: 1.3;
-      opacity: 0.92;
+      line-height: 1.35;
+      color: #1a1714;
     }
     .expand {
       appearance: none;
@@ -120,7 +122,7 @@
       width: 100%;
       border: 0;
       background: transparent;
-      color: inherit;
+      color: #fffaf3;
       font: inherit;
       font-size: 1.05rem;
       font-weight: 600;
@@ -131,6 +133,172 @@
       overflow-y: auto;
       -webkit-overflow-scrolling: touch;
       touch-action: pan-y;
+    }
+    .rank-block {
+      flex: 1;
+      min-height: 0;
+      border-radius: 16px;
+      padding: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .rank-title {
+      flex: 0 0 auto;
+      margin: 0;
+      padding: 0 6px;
+      font-size: 0.95rem;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      line-height: 1.3;
+    }
+    .rank-edge {
+      flex: 0 0 26px;
+      margin: -8px -8px 2px;
+      border-radius: 16px 16px 10px 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      touch-action: none;
+      cursor: grab;
+      background: rgba(255, 250, 243, 0.22);
+      -webkit-user-select: none;
+      user-select: none;
+      -webkit-touch-callout: none;
+    }
+    .rank-edge span {
+      width: 44px;
+      height: 4px;
+      border-radius: 4px;
+      background: rgba(255, 250, 243, 0.9);
+      pointer-events: none;
+    }
+    .rank-block.lifting { opacity: 0.35; }
+    .rank-block.block-ghost {
+      position: fixed;
+      z-index: 40;
+      margin: 0;
+      pointer-events: none;
+      box-shadow: 0 16px 36px rgba(20, 16, 12, 0.34);
+    }
+    .rank-list {
+      position: relative;
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .rank-list.reordering { touch-action: none; }
+    .rank-row {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      align-items: stretch;
+      border-radius: 12px;
+      background: transparent;
+      position: relative;
+      overflow: hidden;
+      transition: transform 220ms cubic-bezier(0.22, 0.9, 0.24, 1);
+    }
+    .rank-clip {
+      position: relative;
+      flex: 1;
+      min-width: 0;
+      overflow: hidden;
+      display: flex;
+      background: rgba(255, 250, 243, 0.14);
+      border-radius: 0 12px 12px 0;
+    }
+    .rank-slide {
+      position: relative;
+      z-index: 1;
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      align-items: stretch;
+      transition: transform 180ms ease;
+      touch-action: pan-y;
+    }
+    .rank-row.open .rank-slide { transform: translateX(-72px); }
+    .rank-clear {
+      position: absolute;
+      z-index: 0;
+      top: 0;
+      right: 0;
+      bottom: 0;
+      width: 72px;
+      margin: 0;
+      padding: 0;
+      border: 0;
+      background: #fffaf3;
+      color: #C0392B;
+      font: inherit;
+      font-size: 1rem;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .rank-handle {
+      flex: 0 0 48px;
+      width: 48px;
+      margin: 3px;
+      border-radius: 10px;
+      background: rgba(255, 250, 243, 0.24);
+      color: inherit;
+      font: inherit;
+      font-size: 1.15rem;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      touch-action: none;
+      cursor: grab;
+      -webkit-user-select: none;
+      user-select: none;
+      -webkit-touch-callout: none;
+      -webkit-user-drag: none;
+    }
+    .rank-row textarea {
+      flex: 1;
+      min-width: 0;
+      min-height: 0;
+      border: 0;
+      color: #fffaf3;
+      font: inherit;
+      font-size: 1.25rem;
+      font-weight: 650;
+      line-height: 1.35;
+      resize: none;
+      outline: none;
+      margin: 3px 4px 3px 0;
+      padding: 6px 8px;
+      border-radius: 10px;
+      background: rgba(255, 250, 243, 0.24);
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      touch-action: pan-y;
+    }
+    .rank-row.slot {
+      background: transparent !important;
+      box-shadow: inset 0 0 0 1.5px currentColor;
+      opacity: 0.5;
+      pointer-events: none;
+    }
+    .rank-row.dragging-source {
+      position: absolute !important;
+      visibility: hidden !important;
+      pointer-events: none !important;
+      margin: 0 !important;
+    }
+    .rank-row.lifted {
+      position: fixed;
+      z-index: 40;
+      margin: 0;
+      pointer-events: none;
+      transition: none;
+      overflow: hidden;
+      box-shadow: 0 16px 36px rgba(20, 16, 12, 0.34);
+      will-change: transform;
     }
     .detail {
       position: fixed;
@@ -188,27 +356,75 @@
     }
     .dock {
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
       gap: 8px;
       padding: 8px 12px calc(10px + var(--safe-b));
       border-top: 1px solid var(--line);
       background: color-mix(in srgb, var(--bar) 92%, transparent);
     }
+    .delete-hint {
+      display: none;
+      flex: 1 0 100%;
+      order: -1;
+      margin: 0;
+      padding: 0 4px 2px;
+      text-align: center;
+      color: var(--muted);
+      font-size: 0.75rem;
+      line-height: 1.35;
+    }
+    .dock.deleting .delete-hint { display: block; }
+    .tab-pin {
+      flex: 0 1 auto;
+      min-width: 0;
+      max-width: 46vw;
+    }
+    .tab-pin[hidden] { display: none !important; }
+    .tab-bar {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .tab-bar[hidden] { display: none !important; }
+    .tab-divider {
+      flex: 0 0 2px;
+      width: 2px;
+      height: 28px;
+      border-radius: 2px;
+      background: rgba(26, 23, 20, 0.55);
+    }
+    .tab-bar:not(.with-pin) .tab-divider { display: none; }
     .tabs {
+      position: relative;
       flex: 1;
       min-width: 0;
       display: flex;
       gap: 8px;
       overflow-x: auto;
-      scroll-snap-type: x proximity;
+      scroll-snap-type: none;
       -webkit-overflow-scrolling: touch;
+      overscroll-behavior-x: contain;
       scrollbar-width: none;
+      touch-action: pan-x;
+    }
+    .tabs.reordering,
+    .dock.deleting .tabs {
+      scroll-snap-type: none;
+      touch-action: none;
     }
     .tabs::-webkit-scrollbar { display: none; }
-    .tab {
+    .tab-wrap {
+      position: relative;
       flex: 0 0 auto;
-      scroll-snap-align: start;
       max-width: 52vw;
+      scroll-snap-align: start;
+    }
+    .tab {
+      display: block;
+      max-width: 100%;
       appearance: none;
       border: 2px solid transparent;
       border-radius: 999px;
@@ -220,8 +436,80 @@
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
+      -webkit-user-select: none;
+      user-select: none;
+      -webkit-touch-callout: none;
+      touch-action: pan-x;
+    }
+    .tab-label {
+      display: block;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .tab.tab-with-dates {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 1px;
+      line-height: 1.15;
+    }
+    .tab-dates {
+      font-size: 0.72rem;
+      font-weight: 650;
+      letter-spacing: 0;
+      opacity: 0.95;
     }
     .tab.on { border-color: var(--ink); }
+    .tab-wrap.reorderable .tab { touch-action: none; }
+    .tab-wrap.dragging-source {
+      position: absolute !important;
+      visibility: hidden !important;
+      pointer-events: none !important;
+      margin: 0 !important;
+    }
+    .tab-wrap.slot {
+      pointer-events: none;
+      border-radius: 999px;
+      box-shadow: inset 0 0 0 1.5px rgba(26, 23, 20, 0.35);
+    }
+    .tab-wrap.lifted {
+      position: fixed;
+      z-index: 40;
+      margin: 0;
+      pointer-events: none;
+      transition: none;
+      filter: drop-shadow(0 12px 22px rgba(20, 16, 12, 0.28));
+    }
+    .dock.deleting:not(.solo) .tab { padding-left: 34px; }
+    .tab-delete {
+      display: none;
+      position: absolute;
+      z-index: 2;
+      left: 4px;
+      top: 50%;
+      width: 26px;
+      height: 26px;
+      margin: 0;
+      padding: 0;
+      border: 0;
+      border-radius: 50%;
+      transform: translateY(-50%);
+      background: #fffaf3;
+      color: #C0392B;
+      box-shadow: 0 0 0 1.5px rgba(26, 23, 20, 0.28);
+      font: inherit;
+      font-size: 1rem;
+      font-weight: 800;
+      line-height: 1;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      -webkit-user-select: none;
+      user-select: none;
+      -webkit-touch-callout: none;
+      touch-action: manipulation;
+    }
+    .dock.deleting:not(.solo) .tab-delete { display: flex; }
     .add-tab {
       flex: 0 0 44px;
       width: 44px;
@@ -311,6 +599,12 @@
       border-color: var(--ink);
       font-weight: 650;
     }
+    .actions .danger {
+      background: #C0392B;
+      color: #fffaf3;
+      border-color: #C0392B;
+      font-weight: 650;
+    }
     .menu {
       position: fixed;
       inset: 0;
@@ -364,8 +658,13 @@
     <p id="detailPage"></p>
     <textarea id="detailText" aria-label="详细内容"></textarea>
   </div>
-  <nav class="dock" aria-label="页面">
-    <div class="tabs" id="tabs"></div>
+  <nav class="dock" id="dock" aria-label="页面">
+    <p class="delete-hint" id="deleteHint">点 × 删除这一页，点空白处取消</p>
+    <div class="tab-pin" id="tabPin"></div>
+    <div class="tab-bar" id="tabBar">
+      <div class="tab-divider" aria-hidden="true"></div>
+      <div class="tabs" id="tabs"></div>
+    </div>
     <button class="add-tab" id="addBtn" type="button" aria-label="添加一页">+</button>
   </nav>
 
@@ -377,6 +676,14 @@
     <div class="actions">
       <button type="button" id="cancelAdd">取消</button>
       <button type="button" class="primary" id="createPage">添加</button>
+    </div>
+  </div>
+  <div class="sheet" id="deleteSheet" role="dialog" aria-modal="true" aria-labelledby="deleteHeading">
+    <h2 id="deleteHeading">删除这一页</h2>
+    <p class="hint" id="deleteCopy"></p>
+    <div class="actions">
+      <button type="button" id="cancelDelete">取消</button>
+      <button type="button" class="danger" id="confirmDelete">删除</button>
     </div>
   </div>
 
@@ -416,6 +723,15 @@
       { key: "strategy", label: "达到此目标的策略有什么" },
       { key: "issues", label: "会遇到哪些问题，如何解决？" }
     ];
+    const TOMORROW_ID = "mubiao-tomorrow";
+    const PAGE_TITLE = "今日做/明日做";
+    const OLD_PAGE_TITLE = "明日做及重点排序";
+    const NUM_LABELS = ["1", "2", "3", "4", "5"];
+    const OLD_NUM_LABELS = ["一", "二", "三", "四", "五"];
+    const RANK_BLOCKS = [
+      { key: "do", label: "今日做", color: "#C0392B", ink: "#fffaf3" },
+      { key: "rank", label: "明日做", color: "#2F5D8A", ink: "#fffaf3" }
+    ];
 
     const titleInput = document.getElementById("title");
     const board = document.getElementById("board");
@@ -441,43 +757,113 @@
     function emptyBars() {
       return { goal: "", how: "", when: "", strategy: "", issues: "" };
     }
+    function normalizeRows(value) {
+      const src = Array.isArray(value) ? value : [];
+      const rows = [];
+      for (let i = 0; i < NUM_LABELS.length; i++) rows.push(src[i] == null ? "" : String(src[i]));
+      return rows;
+    }
     function makePage(partial) {
       const color = (partial && partial.color) || COLORS[0].hex;
-      return {
+      const page = {
         id: (partial && partial.id) || uid(),
         title: (partial && partial.title) || "新的一页",
         color: color,
         ink: (partial && partial.ink) || inkFor(color),
         bars: Object.assign(emptyBars(), (partial && partial.bars) || {})
       };
+      if (partial && (partial.kind === "ranked" || partial.id === TOMORROW_ID)) {
+        page.kind = "ranked";
+        const blocks = partial.blocks || {};
+        page.blocks = {
+          do: normalizeRows(blocks.do),
+          rank: normalizeRows(blocks.rank)
+        };
+      }
+      return page;
+    }
+    function makeTomorrowPage() {
+      return makePage({
+        id: TOMORROW_ID,
+        kind: "ranked",
+        title: PAGE_TITLE,
+        color: RANK_BLOCKS[0].color,
+        ink: RANK_BLOCKS[0].ink
+      });
     }
     function defaultState() {
+      const tomorrow = makeTomorrowPage();
       return {
-        activeId: "",
-        pages: [makePage({ title: "喜悦地库洗车", color: "#C0392B", ink: "#fffaf3" })]
+        activeId: tomorrow.id,
+        tomorrowDismissed: false,
+        pages: [
+          tomorrow,
+          makePage({ title: "喜悦地库洗车", color: "#C0392B", ink: "#fffaf3" })
+        ]
       };
     }
+    // Insert the ranked page at the left without reordering the pages already saved.
+    // A page the user deleted stays gone: tomorrowDismissed blocks the insert.
+    function ensureTomorrow(state) {
+      let changed = false;
+      const idx = state.pages.findIndex((p) => p && (p.id === TOMORROW_ID || p.kind === "ranked"));
+      if (idx === -1) {
+        if (state.tomorrowDismissed) return false;
+        state.pages.unshift(makeTomorrowPage());
+        return true;
+      }
+      if (state.tomorrowDismissed) {
+        state.tomorrowDismissed = false;
+        changed = true;
+      }
+      const page = state.pages[idx];
+      if (page.kind !== "ranked") {
+        page.kind = "ranked";
+        changed = true;
+      }
+      const blocks = page.blocks || {};
+      const nextBlocks = {
+        do: normalizeRows(blocks.do),
+        rank: normalizeRows(blocks.rank)
+      };
+      if (JSON.stringify(page.blocks) !== JSON.stringify(nextBlocks)) {
+        page.blocks = nextBlocks;
+        changed = true;
+      }
+      if (!page.bars) {
+        page.bars = emptyBars();
+        changed = true;
+      }
+      if (!page.title || page.title === OLD_PAGE_TITLE) {
+        page.title = PAGE_TITLE;
+        changed = true;
+      }
+      if (page.color !== RANK_BLOCKS[0].color || page.ink !== RANK_BLOCKS[0].ink) {
+        page.color = RANK_BLOCKS[0].color;
+        page.ink = RANK_BLOCKS[0].ink;
+        changed = true;
+      }
+      if (idx > 0) {
+        state.pages.splice(idx, 1);
+        state.pages.unshift(page);
+        changed = true;
+      }
+      return changed;
+    }
+    let migrated = false;
     function load() {
       try {
         const raw = localStorage.getItem(KEY);
-        if (!raw) {
-          const fresh = defaultState();
-          fresh.activeId = fresh.pages[0].id;
-          return fresh;
-        }
+        if (!raw) return defaultState();
         const data = JSON.parse(raw);
         const pages = Array.isArray(data.pages) ? data.pages.map((p) => makePage(p)) : [];
-        if (!pages.length) {
-          const fresh = defaultState();
-          fresh.activeId = fresh.pages[0].id;
-          return fresh;
-        }
+        if (!pages.length) return defaultState();
         const activeId = pages.some((p) => p.id === data.activeId) ? data.activeId : pages[0].id;
-        return { activeId, pages };
+        const next = { activeId, pages, tomorrowDismissed: data.tomorrowDismissed === true };
+        if (ensureTomorrow(next)) migrated = true;
+        return next;
       } catch {
-        const fresh = defaultState();
-        fresh.activeId = fresh.pages[0].id;
-        return fresh;
+        return defaultState();
       }
     }
     let state = load();
@@ -499,6 +885,7 @@
       return "#" + [r, g, b].map((v) => v.toString(16).padStart(2, "0")).join("");
     }
 
+    let boardMode = "";
     function buildBoard() {
       board.innerHTML = "";
       BARS.forEach((bar) => {
@@ -534,36 +921,1189 @@
         board.appendChild(section);
       });
     }
-    function paint() {
-      const page = current();
-      if (document.activeElement !== titleInput) titleInput.value = page.title;
-      const theme = document.querySelector('meta[name="theme-color"]');
-      if (theme) theme.content = "#f3eee6";
+    function shanghaiParts(date) {
+      const parts = new Intl.DateTimeFormat("en-GB", {
+        timeZone: "Asia/Shanghai",
+        year: "numeric", month: "numeric", day: "numeric",
+        hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23"
+      }).formatToParts(date);
+      const get = (type) => parts.find((p) => p.type === type).value;
+      return {
+        year: get("year"),
+        month: String(Number(get("month"))),
+        day: String(Number(get("day"))),
+        hour: get("hour"),
+        minute: get("minute"),
+        second: get("second")
+      };
+    }
+    function shanghaiDay(offset) {
+      const part = shanghaiParts(new Date(Date.now() + offset * 86400000));
+      return {
+        key: part.year + "-" + part.month + "-" + part.day,
+        label: part.month + "月" + part.day + "日",
+        short: part.month + "/" + part.day
+      };
+    }
+    function blockDateText(block) {
+      const when = shanghaiDay(block.key === "rank" ? 1 : 0);
+      return block.label + " " + when.label;
+    }
+    function tabDateText() {
+      return shanghaiDay(0).short + " · " + shanghaiDay(1).short;
+    }
+    function refreshDates() {
+      document.querySelectorAll(".rank-title").forEach((el) => {
+        const section = el.closest(".rank-block");
+        const block = RANK_BLOCKS.find((item) => item.key === (section && section.dataset.block));
+        if (block) el.textContent = blockDateText(block);
+      });
+      document.querySelectorAll(".tab-dates").forEach((el) => {
+        el.textContent = tabDateText();
+      });
+    }
+    let dateClock = 0;
+    function armDateClock() {
+      refreshDates();
+      const part = shanghaiParts(new Date());
+      const remain = ((23 - Number(part.hour)) * 3600 + (59 - Number(part.minute)) * 60 + (60 - Number(part.second))) * 1000 + 800;
+      clearTimeout(dateClock);
+      dateClock = setTimeout(() => {
+        refreshDates();
+        armDateClock();
+      }, Math.max(1000, remain));
+    }
+    function buildRanked() {
+      board.innerHTML = "";
+      RANK_BLOCKS.forEach((block) => {
+        const section = document.createElement("section");
+        section.className = "rank-block";
+        section.dataset.block = block.key;
+        if (block.key === "rank") {
+          const edge = document.createElement("div");
+          edge.className = "rank-edge";
+          edge.setAttribute("role", "button");
+          edge.setAttribute("aria-label", "按住上沿，拖到今日做");
+          const grip = document.createElement("span");
+          edge.appendChild(grip);
+          section.appendChild(edge);
+          bindBlockPromote(edge);
+        }
+        const title = document.createElement("div");
+        title.className = "rank-title";
+        title.textContent = blockDateText(block);
+        const list = document.createElement("div");
+        list.className = "rank-list";
+        list.dataset.block = block.key;
+        NUM_LABELS.forEach((num) => {
+          const row = document.createElement("div");
+          row.className = "rank-row";
+          const clip = document.createElement("div");
+          clip.className = "rank-clip";
+          const slide = document.createElement("div");
+          slide.className = "rank-slide";
+          const handle = document.createElement("div");
+          handle.className = "rank-handle";
+          handle.setAttribute("role", "button");
+          handle.setAttribute("aria-label", "按住拖动，" + num);
+          handle.textContent = num;
+          const area = document.createElement("textarea");
+          area.autocomplete = "off";
+          area.setAttribute("aria-label", block.label + "，" + num);
+          area.addEventListener("input", () => {
+            fitRankText(area);
+            const page = current();
+            if (!page.blocks || !page.blocks[block.key]) return;
+            const values = [...list.querySelectorAll(".rank-row:not(.slot) textarea")].map((el) => el.value);
+            page.blocks[block.key] = normalizeRows(values);
+            save();
+          });
+          watchRankText(area);
+          const clear = document.createElement("button");
+          clear.type = "button";
+          clear.className = "rank-clear";
+          clear.textContent = "清除";
+          clear.setAttribute("aria-label", "清除" + block.label + "第" + num + "行");
+          clear.addEventListener("click", (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            area.value = "";
+            area.dispatchEvent(new Event("input", { bubbles: true }));
+            closeRowSwipe(row);
+          });
+          slide.appendChild(area);
+          clip.appendChild(slide);
+          clip.appendChild(clear);
+          row.appendChild(handle);
+          row.appendChild(clip);
+          bindRankHandle(handle);
+          bindRowSwipe(row);
+          list.appendChild(row);
+        });
+        section.appendChild(title);
+        section.appendChild(list);
+        board.appendChild(section);
+      });
+    }
+    function ensureBoard(page) {
+      const mode = page.kind === "ranked" ? "ranked" : "bars";
+      if (boardMode === mode) return;
+      boardMode = mode;
+      if (mode === "ranked") buildRanked();
+      else buildBoard();
+    }
+    function paintBars(page) {
       BARS.forEach((bar, i) => {
         const area = document.getElementById("bar-" + bar.key);
+        if (!area) return;
         const section = area.parentElement;
         if (document.activeElement !== area) area.value = page.bars[bar.key] || "";
         section.style.background = shade(page.color, -0.06 * i);
         section.style.color = page.ink;
       });
-      tabs.innerHTML = "";
-      state.pages.forEach((p) => {
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.className = "tab" + (p.id === page.id ? " on" : "");
-        btn.textContent = p.title || "未命名";
-        btn.style.background = p.color;
-        btn.style.color = p.ink;
-        btn.addEventListener("click", () => {
-          state.activeId = p.id;
-          save();
-          paint();
-          btn.scrollIntoView({ inline: "center", block: "nearest" });
+    }
+    function paintRanked(page) {
+      const blocks = page.blocks || {};
+      RANK_BLOCKS.forEach((block) => {
+        const section = board.querySelector('.rank-block[data-block="' + block.key + '"]');
+        if (!section) return;
+        section.style.background = block.color;
+        section.style.color = block.ink;
+        section.querySelectorAll(".rank-slide").forEach((slide) => {
+          slide.style.background = block.color;
         });
-        tabs.appendChild(btn);
+        const rows = normalizeRows(blocks[block.key]);
+        section.querySelectorAll(".rank-row:not(.slot)").forEach((row, i) => {
+          const handle = row.querySelector(".rank-handle");
+          if (handle) {
+            handle.textContent = NUM_LABELS[i];
+            handle.setAttribute("aria-label", "按住拖动，" + NUM_LABELS[i]);
+          }
+          const area = row.querySelector("textarea");
+          if (area && document.activeElement !== area) area.value = rows[i];
+          if (area) {
+            area.setAttribute("aria-label", block.label + "，" + NUM_LABELS[i]);
+            fitRankText(area);
+          }
+        });
       });
-      const active = tabs.querySelector(".tab.on");
-      if (active) active.scrollIntoView({ inline: "center", block: "nearest" });
+    }
+    const rankFitting = new WeakSet();
+    let rankTextProbe = null;
+    function rankTextMaxPx() {
+      const root = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+      return 1.25 * root;
+    }
+    function rankTextReset(area) {
+      area.style.fontSize = "";
+      area.style.lineHeight = "";
+      area.style.paddingTop = "";
+      area.style.paddingBottom = "";
+      area.style.letterSpacing = "";
+    }
+    function rankTextProbeBox() {
+      if (!rankTextProbe) {
+        rankTextProbe = document.createElement("div");
+        rankTextProbe.setAttribute("aria-hidden", "true");
+        rankTextProbe.style.position = "absolute";
+        rankTextProbe.style.left = "-9999px";
+        rankTextProbe.style.top = "0";
+        rankTextProbe.style.visibility = "hidden";
+        rankTextProbe.style.whiteSpace = "pre-wrap";
+        rankTextProbe.style.overflowWrap = "break-word";
+        rankTextProbe.style.wordBreak = "normal";
+        rankTextProbe.style.letterSpacing = "normal";
+        rankTextProbe.style.padding = "0";
+        rankTextProbe.style.border = "0";
+        document.body.appendChild(rankTextProbe);
+      }
+      return rankTextProbe;
+    }
+    function rankTextMeasure(area, fontPx, lineHeight) {
+      const cs = getComputedStyle(area);
+      const innerW = area.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+      const probe = rankTextProbeBox();
+      probe.style.fontFamily = cs.fontFamily;
+      probe.style.fontWeight = "650";
+      probe.style.fontSize = fontPx + "px";
+      probe.style.lineHeight = String(lineHeight);
+      probe.style.width = Math.max(0, innerW) + "px";
+      probe.textContent = area.value;
+      const blockH = probe.getBoundingClientRect().height;
+      const lineBox = fontPx * lineHeight;
+      const lines = Math.max(1, Math.round(blockH / lineBox));
+      const tooWide = probe.scrollWidth > innerW;
+      return { lines: lines, blockH: blockH, innerW: innerW, tooWide: tooWide };
+    }
+    function rankTextApply(area, fontPx, lineHeight, padTop, padBottom) {
+      area.style.fontSize = fontPx.toFixed(1) + "px";
+      area.style.lineHeight = String(Math.round(lineHeight * 100) / 100);
+      area.style.paddingTop = padTop.toFixed(1) + "px";
+      area.style.paddingBottom = padBottom.toFixed(1) + "px";
+      area.style.letterSpacing = "";
+    }
+    function fitRankText(area) {
+      if (!area || area.readOnly || rankFitting.has(area)) return;
+      if (area.clientHeight < 8 || area.clientWidth < 8) return;
+      rankFitting.add(area);
+      try {
+        rankTextReset(area);
+        if (!area.value) return;
+        const maxPx = rankTextMaxPx();
+        const single = rankTextMeasure(area, maxPx, 1.35);
+        if (single.lines <= 1 && !single.tooWide) return;
+        const floorPx = 16;
+        const sizeMax = Math.max(floorPx, maxPx);
+        function boxFits() {
+          return area.scrollHeight <= area.clientHeight && area.scrollWidth <= area.clientWidth;
+        }
+        function tryFit(size, lineHeight, pad) {
+          rankTextApply(area, size, lineHeight, pad, pad);
+          return boxFits();
+        }
+        function fillAt(size, tight) {
+          if (!tryFit(size, tight, 0)) return false;
+          let bestLh = tight;
+          for (let step = 1; step <= 45; step++) {
+            const lineHeight = Math.round((tight + step * 0.01) * 100) / 100;
+            if (lineHeight > 1.35) break;
+            if (!tryFit(size, lineHeight, 0)) break;
+            bestLh = lineHeight;
+          }
+          rankTextApply(area, size, bestLh, 0, 0);
+          return boxFits();
+        }
+        const lines = rankTextMeasure(area, sizeMax, 1).lines;
+        if (lines <= 2) {
+          if (!fillAt(sizeMax, 1)) rankTextApply(area, sizeMax, 1, 0, 0);
+          return;
+        }
+        let size = sizeMax;
+        let placed = false;
+        while (size >= floorPx) {
+          if (fillAt(size, 1)) {
+            placed = true;
+            break;
+          }
+          size = Math.round((size - 0.1) * 10) / 10;
+        }
+        if (!placed && !fillAt(floorPx, 0.9)) rankTextApply(area, floorPx, 0.9, 0, 0);
+      } finally {
+        rankFitting.delete(area);
+      }
+    }
+    let rankFitObserver = null;
+    function watchRankText(area) {
+      if (typeof ResizeObserver !== "function") return;
+      if (!rankFitObserver) {
+        rankFitObserver = new ResizeObserver((entries) => {
+          entries.forEach((entry) => fitRankText(entry.target));
+        });
+      }
+      rankFitObserver.observe(area, { box: "border-box" });
+    }
+    let deleteMode = false;
+    let blockNextTabClick = false;
+    const HOLD_MS = 480;
+    function syncDeleteChrome() {
+      const dock = document.getElementById("dock");
+      const hint = document.getElementById("deleteHint");
+      dock.classList.toggle("deleting", deleteMode);
+      dock.classList.toggle("solo", state.pages.length <= 1);
+      if (state.pages.length <= 1) hint.textContent = "只剩这一页，不能删除。点空白处取消";
+      else hint.textContent = "按住标题左右拖动。点 × 删除，点空白处取消";
+    }
+    function setDeleteMode(on) {
+      deleteMode = !!on;
+      syncDeleteChrome();
+    }
+    function isFixedPage(p) {
+      return !!(p && (p.id === TOMORROW_ID || p.kind === "ranked"));
+    }
+    function bindTabHold(btn, wrap, reorderable) {
+      let timer = null;
+      let startX = 0;
+      let startY = 0;
+      let lastX = 0;
+      let moved = false;
+      let tracking = false;
+      let pointerType = null;
+      let pointerId = null;
+      function clearTimer() {
+        if (timer) { clearTimeout(timer); timer = null; }
+      }
+      function stopTracking() {
+        tracking = false;
+        window.removeEventListener("touchmove", onTrackTouchMove);
+        window.removeEventListener("touchend", onTrackTouchEnd);
+        window.removeEventListener("touchcancel", onTrackTouchEnd);
+        window.removeEventListener("pointermove", onTrackPointerMove);
+        window.removeEventListener("pointerup", onTrackPointerEnd);
+        window.removeEventListener("pointercancel", onTrackPointerEnd);
+      }
+      function arm(x, y, type, id) {
+        clearTimer();
+        blockNextTabClick = false;
+        moved = false;
+        tracking = true;
+        pointerType = type;
+        pointerId = id;
+        startX = x;
+        startY = y;
+        lastX = x;
+        timer = setTimeout(() => {
+          timer = null;
+          if (!tracking || moved || tabDrag) return;
+          blockNextTabClick = true;
+          setDeleteMode(true);
+        }, HOLD_MS);
+      }
+      function consider(x, y, event) {
+        if (!tracking || tabDrag) return;
+        const dx = x - startX;
+        const dy = y - startY;
+        const step = x - lastX;
+        lastX = x;
+        if (reorderable && deleteMode && Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(dy)) {
+          moved = true;
+          clearTimer();
+          blockNextTabClick = true;
+          if (event && event.cancelable) event.preventDefault();
+          const type = pointerType;
+          const id = pointerId;
+          const originX = startX;
+          const originY = startY;
+          startTabDrag(wrap, x, y, type, id, originX, originY);
+          return;
+        }
+        if (!deleteMode && reorderable && Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(dy)) {
+          if (event && event.cancelable) event.preventDefault();
+          tabs.style.scrollSnapType = "none";
+          tabs.scrollLeft -= step;
+          moved = true;
+          clearTimer();
+          blockNextTabClick = true;
+          return;
+        }
+        if (Math.hypot(dx, dy) > 12) {
+          moved = true;
+          clearTimer();
+          if (!deleteMode) blockNextTabClick = true;
+        }
+      }
+      function onTrackTouchMove(e) {
+        if (pointerType !== "touch") return;
+        const t = e.touches[0];
+        if (!t) return;
+        if (tabDrag && tabDrag.pointerType === "touch") {
+          if (e.cancelable) e.preventDefault();
+          onTabMove(t.clientX, t.clientY);
+          return;
+        }
+        if (!tracking) return;
+        consider(t.clientX, t.clientY, e);
+      }
+      function onTrackTouchEnd(e) {
+        if (pointerType !== "touch") return;
+        if (tabDrag && tabDrag.pointerType === "touch") {
+          finishTabDrag();
+          clearTimer();
+          stopTracking();
+          return;
+        }
+        const suppress = blockNextTabClick || moved;
+        clearTimer();
+        stopTracking();
+        if (suppress && e.cancelable) e.preventDefault();
+      }
+      function onTrackPointerMove(e) {
+        if (pointerType !== "mouse" || e.pointerId !== pointerId) return;
+        if (tabDrag && tabDrag.pointerType === "mouse") {
+          e.preventDefault();
+          onTabMove(e.clientX, e.clientY);
+          return;
+        }
+        if (!tracking) return;
+        consider(e.clientX, e.clientY, e);
+      }
+      function onTrackPointerEnd(e) {
+        if (pointerType !== "mouse" || e.pointerId !== pointerId) return;
+        if (tabDrag && tabDrag.pointerType === "mouse") {
+          finishTabDrag();
+          clearTimer();
+          stopTracking();
+          return;
+        }
+        clearTimer();
+        stopTracking();
+      }
+      btn.addEventListener("contextmenu", (e) => e.preventDefault());
+      btn.addEventListener("selectstart", (e) => e.preventDefault());
+      btn.addEventListener("touchstart", (e) => {
+        if (e.touches.length !== 1) return;
+        const t = e.touches[0];
+        arm(t.clientX, t.clientY, "touch", null);
+        window.addEventListener("touchmove", onTrackTouchMove, { passive: false });
+        window.addEventListener("touchend", onTrackTouchEnd);
+        window.addEventListener("touchcancel", onTrackTouchEnd);
+      }, { passive: true });
+      btn.addEventListener("pointerdown", (e) => {
+        if (e.pointerType === "touch") return;
+        if (e.button !== 0) return;
+        arm(e.clientX, e.clientY, "mouse", e.pointerId);
+        window.addEventListener("pointermove", onTrackPointerMove);
+        window.addEventListener("pointerup", onTrackPointerEnd);
+        window.addEventListener("pointercancel", onTrackPointerEnd);
+      });
+    }
+    function makeTab(p, page, reorderable) {
+      const wrap = document.createElement("div");
+      wrap.className = "tab-wrap" + (reorderable ? " reorderable" : "");
+      wrap.dataset.id = p.id;
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "tab" + (p.id === page.id ? " on" : "");
+      btn.style.background = p.color;
+      btn.style.color = p.ink;
+      const label = document.createElement("span");
+      label.className = "tab-label";
+      label.textContent = p.title || "未命名";
+      btn.appendChild(label);
+      if (!reorderable) {
+        const dates = document.createElement("span");
+        dates.className = "tab-dates";
+        dates.textContent = tabDateText();
+        btn.classList.add("tab-with-dates");
+        btn.appendChild(dates);
+      }
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "tab-delete";
+      remove.textContent = "×";
+      remove.setAttribute("aria-label", "删除「" + (p.title || "未命名") + "」");
+      remove.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        askDelete(p.id);
+      });
+      btn.addEventListener("click", () => {
+        if (blockNextTabClick || tabDrag) {
+          blockNextTabClick = false;
+          return;
+        }
+        if (deleteMode) setDeleteMode(false);
+        state.activeId = p.id;
+        save();
+        paint();
+      });
+      bindTabHold(btn, wrap, reorderable);
+      wrap.appendChild(btn);
+      wrap.appendChild(remove);
+      return wrap;
+    }
+    function paintTabs(page) {
+      const pin = document.getElementById("tabPin");
+      const bar = document.getElementById("tabBar");
+      pin.innerHTML = "";
+      tabs.innerHTML = "";
+      const fixed = state.pages.find(isFixedPage);
+      const rest = state.pages.filter((p) => !isFixedPage(p));
+      if (fixed) pin.appendChild(makeTab(fixed, page, false));
+      pin.hidden = !fixed;
+      rest.forEach((p) => tabs.appendChild(makeTab(p, page, true)));
+      bar.hidden = rest.length === 0;
+      bar.classList.toggle("with-pin", !!fixed && rest.length > 0);
+      syncDeleteChrome();
+      const active = document.querySelector("#dock .tab.on");
+      if (active && tabs.contains(active)) active.scrollIntoView({ inline: "nearest", block: "nearest" });
+    }
+    let tabDrag = null;
+    function disarmTabDrag() {
+      window.removeEventListener("touchmove", onTabTouchMove);
+      window.removeEventListener("touchend", onTabTouchEnd);
+      window.removeEventListener("touchcancel", onTabTouchEnd);
+      window.removeEventListener("pointermove", onTabPointerMove);
+      window.removeEventListener("pointerup", onTabPointerUp);
+      window.removeEventListener("pointercancel", onTabPointerUp);
+    }
+    function onTabTouchMove(e) {
+      if (!tabDrag || tabDrag.pointerType !== "touch") return;
+      if (e.cancelable) e.preventDefault();
+      const t = e.touches[0];
+      if (t) onTabMove(t.clientX, t.clientY);
+    }
+    function onTabTouchEnd(e) {
+      if (!tabDrag || tabDrag.pointerType !== "touch") return;
+      finishTabDrag();
+    }
+    function onTabPointerMove(e) {
+      if (!tabDrag || tabDrag.pointerType !== "mouse") return;
+      if (e.pointerId !== tabDrag.pointerId) return;
+      e.preventDefault();
+      onTabMove(e.clientX, e.clientY);
+    }
+    function onTabPointerUp(e) {
+      if (!tabDrag || tabDrag.pointerType !== "mouse") return;
+      if (e.pointerId !== tabDrag.pointerId) return;
+      finishTabDrag();
+    }
+    function onTabMove(x, y) {
+      const d = tabDrag;
+      if (!d || d.finishing) return;
+      d.lastX = x;
+      d.lastY = y;
+      if (!d.lifted) liftTab(d);
+      placeDraggedTab(d);
+    }
+    function startTabDrag(wrap, x, y, pointerType, pointerId, originX, originY) {
+      if (tabDrag || rowDrag) return false;
+      tabDrag = {
+        wrap,
+        pointerType,
+        pointerId,
+        startX: originX,
+        startY: originY,
+        lastX: x,
+        lastY: y,
+        lifted: false,
+        finishing: false
+      };
+      onTabMove(x, y);
+      return true;
+    }
+    function liftTab(d) {
+      const wrap = d.wrap;
+      const rect = wrap.getBoundingClientRect();
+      const holdLeft = wrap.offsetLeft;
+      const holdTop = wrap.offsetTop;
+      const holdWidth = wrap.offsetWidth;
+      const holdHeight = wrap.offsetHeight;
+      const placeholder = document.createElement("div");
+      placeholder.className = "tab-wrap slot";
+      placeholder.setAttribute("aria-hidden", "true");
+      placeholder.style.flex = "0 0 " + holdWidth + "px";
+      placeholder.style.width = holdWidth + "px";
+      placeholder.style.height = holdHeight + "px";
+      tabs.insertBefore(placeholder, wrap);
+      wrap.style.left = holdLeft + "px";
+      wrap.style.top = holdTop + "px";
+      wrap.style.width = holdWidth + "px";
+      wrap.style.height = holdHeight + "px";
+      wrap.classList.add("dragging-source");
+      const ghost = wrap.cloneNode(true);
+      ghost.classList.remove("dragging-source");
+      ghost.classList.add("lifted");
+      ghost.setAttribute("aria-hidden", "true");
+      ghost.style.left = rect.left + "px";
+      ghost.style.top = rect.top + "px";
+      ghost.style.width = rect.width + "px";
+      ghost.style.height = rect.height + "px";
+      document.body.appendChild(ghost);
+      tabs.classList.add("reordering");
+      d.placeholder = placeholder;
+      d.ghost = ghost;
+      d.lifted = true;
+      try { if (navigator.vibrate) navigator.vibrate(12); } catch (err) {}
+      placeDraggedTab(d);
+      d.raf = requestAnimationFrame(tabDragFrame);
+    }
+    function placeDraggedTab(d) {
+      const dx = d.lastX - d.startX;
+      const dy = d.lastY - d.startY;
+      d.ghost.style.transform = "translate3d(" + dx + "px, " + dy + "px, 0) scale(1.04)";
+      const ghostBox = d.ghost.getBoundingClientRect();
+      const listBox = tabs.getBoundingClientRect();
+      const center = ghostBox.left + ghostBox.width / 2 - listBox.left + tabs.scrollLeft;
+      const items = [...tabs.querySelectorAll(".tab-wrap:not(.dragging-source)")];
+      let index = 0;
+      let best = Infinity;
+      items.forEach((el, i) => {
+        const mid = el.offsetLeft + el.offsetWidth / 2;
+        const dist = Math.abs(center - mid);
+        if (dist < best) {
+          best = dist;
+          index = i;
+        }
+      });
+      if (items.indexOf(d.placeholder) === index) return;
+      const others = items.filter((el) => el !== d.placeholder);
+      const before = new Map(others.map((el) => [el, el.getBoundingClientRect().left]));
+      const ref = others[index] || null;
+      if (ref) tabs.insertBefore(d.placeholder, ref);
+      else tabs.appendChild(d.placeholder);
+      others.forEach((el) => {
+        const shift = before.get(el) - el.getBoundingClientRect().left;
+        if (Math.abs(shift) < 0.5) return;
+        el.style.transition = "none";
+        el.style.transform = "translate3d(" + shift + "px, 0, 0)";
+        void el.offsetWidth;
+        el.style.transition = "transform 220ms cubic-bezier(0.22, 0.9, 0.24, 1)";
+        el.style.transform = "translate3d(0, 0, 0)";
+      });
+    }
+    function tabDragFrame() {
+      const d = tabDrag;
+      if (!d || d.finishing || !d.lifted) return;
+      const bounds = tabs.getBoundingClientRect();
+      let delta = 0;
+      if (d.lastX < bounds.left + 28) delta = -8;
+      else if (d.lastX > bounds.right - 28) delta = 8;
+      if (delta) {
+        tabs.scrollLeft += delta;
+        placeDraggedTab(d);
+      }
+      d.raf = requestAnimationFrame(tabDragFrame);
+    }
+    function finishTabDrag() {
+      const d = tabDrag;
+      if (!d || d.finishing) return;
+      d.finishing = true;
+      disarmTabDrag();
+      if (d.raf) cancelAnimationFrame(d.raf);
+      if (!d.lifted) {
+        tabDrag = null;
+        return;
+      }
+      const dest = d.placeholder.getBoundingClientRect();
+      const ghost = d.ghost;
+      const visual = ghost.getBoundingClientRect();
+      ghost.style.transition = "none";
+      ghost.style.transform = "none";
+      ghost.style.left = visual.left + "px";
+      ghost.style.top = visual.top + "px";
+      ghost.style.width = visual.width + "px";
+      ghost.style.height = visual.height + "px";
+      void ghost.offsetWidth;
+      ghost.style.transition = "left 200ms cubic-bezier(0.22, 0.9, 0.24, 1), top 200ms cubic-bezier(0.22, 0.9, 0.24, 1), width 200ms cubic-bezier(0.22, 0.9, 0.24, 1), height 200ms cubic-bezier(0.22, 0.9, 0.24, 1)";
+      ghost.style.left = dest.left + "px";
+      ghost.style.top = dest.top + "px";
+      ghost.style.width = dest.width + "px";
+      ghost.style.height = dest.height + "px";
+      window.setTimeout(() => settleTabDrag(d), 230);
+    }
+    function settleTabDrag(d) {
+      const wrap = d.wrap;
+      if (d.placeholder && d.placeholder.parentNode === tabs) {
+        tabs.insertBefore(wrap, d.placeholder);
+        d.placeholder.remove();
+      }
+      wrap.classList.remove("dragging-source");
+      wrap.style.left = "";
+      wrap.style.top = "";
+      wrap.style.width = "";
+      wrap.style.height = "";
+      if (d.ghost && d.ghost.parentNode) d.ghost.remove();
+      tabs.classList.remove("reordering");
+      [...tabs.querySelectorAll(".tab-wrap")].forEach((el) => {
+        el.style.transition = "none";
+        el.style.transform = "";
+      });
+      void tabs.offsetWidth;
+      [...tabs.querySelectorAll(".tab-wrap")].forEach((el) => {
+        el.style.transition = "";
+      });
+      commitTabOrder();
+      if (tabDrag === d) tabDrag = null;
+    }
+    function commitTabOrder() {
+      const ids = [...tabs.querySelectorAll(".tab-wrap:not(.slot)")].map((el) => el.dataset.id);
+      const fixed = state.pages.find(isFixedPage);
+      const byId = new Map(state.pages.map((p) => [p.id, p]));
+      const rest = ids.map((id) => byId.get(id)).filter(Boolean);
+      const next = fixed ? [fixed].concat(rest.filter((p) => p.id !== fixed.id)) : rest.slice();
+      state.pages.forEach((p) => {
+        if (!next.includes(p)) next.push(p);
+      });
+      state.pages = next;
+      save();
+    }
+    function paint() {
+      const page = current();
+      ensureBoard(page);
+      if (document.activeElement !== titleInput) titleInput.value = page.title;
+      const theme = document.querySelector('meta[name="theme-color"]');
+      if (theme) theme.content = "#f3eee6";
+      if (page.kind === "ranked") paintRanked(page);
+      else paintBars(page);
+      paintTabs(page);
+      refreshDates();
+    }
+    let rowDrag = null;
+    function disarmRowDrag() {
+      window.removeEventListener("touchmove", onRowTouchMove);
+      window.removeEventListener("touchend", onRowTouchEnd);
+      window.removeEventListener("touchcancel", onRowTouchEnd);
+      window.removeEventListener("pointermove", onRowPointerMove);
+      window.removeEventListener("pointerup", onRowPointerUp);
+      window.removeEventListener("pointercancel", onRowPointerUp);
+    }
+    function onRowTouchMove(e) {
+      if (!rowDrag || rowDrag.pointerType !== "touch") return;
+      if (e.cancelable) e.preventDefault();
+      const t = e.touches[0];
+      if (t) onRowMove(t.clientX, t.clientY);
+    }
+    function onRowTouchEnd(e) {
+      if (!rowDrag || rowDrag.pointerType !== "touch") return;
+      if (rowDrag.lifted && e.cancelable) e.preventDefault();
+      finishRowDrag();
+    }
+    function onRowPointerMove(e) {
+      if (!rowDrag || rowDrag.pointerType !== "mouse") return;
+      if (e.pointerId !== rowDrag.pointerId) return;
+      e.preventDefault();
+      onRowMove(e.clientX, e.clientY);
+    }
+    function onRowPointerUp(e) {
+      if (!rowDrag || rowDrag.pointerType !== "mouse") return;
+      if (e.pointerId !== rowDrag.pointerId) return;
+      finishRowDrag();
+    }
+    function onRowMove(x, y) {
+      const d = rowDrag;
+      if (!d || d.finishing) return;
+      d.lastX = x;
+      d.lastY = y;
+      if (!d.lifted) {
+        if (Math.hypot(x - d.startX, y - d.startY) < 8) return;
+        liftRankRow(d);
+      }
+      placeDraggedRow(d);
+    }
+    const ROW_SWIPE = 72;
+    function closeRowSwipe(row) {
+      if (!row) return;
+      row.classList.remove("open");
+      const slide = row.querySelector(".rank-slide");
+      if (!slide) return;
+      slide.style.transition = "";
+      slide.style.transform = "";
+    }
+    function closeRowSwipes(except) {
+      document.querySelectorAll(".rank-row.open").forEach((row) => {
+        if (row !== except) closeRowSwipe(row);
+      });
+    }
+    let blockLift = null;
+    function promoteTomorrowBlock() {
+      const page = current();
+      if (!page || page.kind !== "ranked" || !page.blocks) return;
+      page.blocks.do = normalizeRows(page.blocks.rank);
+      page.blocks.rank = normalizeRows(null);
+      save();
+      boardMode = "";
+      paint();
+    }
+    function bindBlockPromote(edge) {
+      const block = edge.closest(".rank-block");
+      let tracking = false;
+      let armed = false;
+      let startX = 0;
+      let startY = 0;
+      let pointerType = null;
+      let pointerId = null;
+      function stop() {
+        tracking = false;
+        window.removeEventListener("touchmove", onTouchMove);
+        window.removeEventListener("touchend", onTouchEnd);
+        window.removeEventListener("touchcancel", onTouchEnd);
+        window.removeEventListener("pointermove", onPointerMove);
+        window.removeEventListener("pointerup", onPointerEnd);
+        window.removeEventListener("pointercancel", onPointerEnd);
+      }
+      function begin(x, y, type, id) {
+        if (rowDrag || blockLift) return;
+        tracking = true;
+        armed = false;
+        startX = x;
+        startY = y;
+        pointerType = type;
+        pointerId = id;
+      }
+      function move(x, y, event) {
+        if (!tracking) return;
+        const dx = x - startX;
+        const dy = y - startY;
+        if (!armed) {
+          if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+          if (dy > -8 || Math.abs(dx) > Math.abs(dy)) {
+            tracking = false;
+            stop();
+            return;
+          }
+          armed = true;
+          liftTomorrowBlock(block, startX, startY);
+        }
+        if (!blockLift) return;
+        if (event && event.cancelable) event.preventDefault();
+        placeTomorrowBlock(x, y);
+      }
+      function end() {
+        if (!tracking && !blockLift) return;
+        tracking = false;
+        stop();
+        finishTomorrowBlock();
+      }
+      function onTouchMove(e) {
+        if (pointerType !== "touch") return;
+        const t = e.touches[0];
+        if (t) move(t.clientX, t.clientY, e);
+      }
+      function onTouchEnd() {
+        if (pointerType !== "touch") return;
+        end();
+      }
+      function onPointerMove(e) {
+        if (pointerType !== "mouse" || e.pointerId !== pointerId) return;
+        move(e.clientX, e.clientY, e);
+      }
+      function onPointerEnd(e) {
+        if (pointerType !== "mouse" || e.pointerId !== pointerId) return;
+        end();
+      }
+      edge.addEventListener("touchstart", (e) => {
+        if (e.touches.length !== 1) return;
+        const t = e.touches[0];
+        begin(t.clientX, t.clientY, "touch", null);
+        window.addEventListener("touchmove", onTouchMove, { passive: false });
+        window.addEventListener("touchend", onTouchEnd);
+        window.addEventListener("touchcancel", onTouchEnd);
+      }, { passive: true });
+      edge.addEventListener("pointerdown", (e) => {
+        if (e.pointerType === "touch" || e.button !== 0) return;
+        begin(e.clientX, e.clientY, "mouse", e.pointerId);
+        window.addEventListener("pointermove", onPointerMove);
+        window.addEventListener("pointerup", onPointerEnd);
+        window.addEventListener("pointercancel", onPointerEnd);
+      });
+    }
+    function liftTomorrowBlock(block, x, y) {
+      closeRowSwipes();
+      const rect = block.getBoundingClientRect();
+      const top = document.querySelector('.rank-block[data-block="do"]');
+      const ghost = block.cloneNode(true);
+      ghost.classList.add("block-ghost");
+      ghost.querySelectorAll("textarea").forEach((area, i) => {
+        const src = block.querySelectorAll("textarea")[i];
+        if (src) area.value = src.value;
+      });
+      ghost.style.left = rect.left + "px";
+      ghost.style.top = rect.top + "px";
+      ghost.style.width = rect.width + "px";
+      ghost.style.height = rect.height + "px";
+      ghost.style.background = block.style.background;
+      ghost.style.color = block.style.color;
+      document.body.appendChild(ghost);
+      block.classList.add("lifting");
+      blockLift = {
+        block: block,
+        ghost: ghost,
+        startX: x,
+        startY: y,
+        origin: rect,
+        top: top ? top.getBoundingClientRect() : null
+      };
+    }
+    function placeTomorrowBlock(x, y) {
+      const d = blockLift;
+      if (!d) return;
+      d.ghost.style.transform = "translate3d(" + (x - d.startX) + "px, " + (y - d.startY) + "px, 0)";
+    }
+    function finishTomorrowBlock() {
+      const d = blockLift;
+      blockLift = null;
+      if (!d) return;
+      const ghostBox = d.ghost.getBoundingClientRect();
+      const promote = d.top && ghostBox.top < d.origin.top - 36 && ghostBox.top < d.top.bottom - 12;
+      d.ghost.remove();
+      if (d.block) d.block.classList.remove("lifting");
+      if (promote) promoteTomorrowBlock();
+    }
+    function bindRowSwipe(row) {
+      const slide = row.querySelector(".rank-slide");
+      let startX = 0;
+      let startY = 0;
+      let lastX = 0;
+      let tracking = false;
+      let horizontal = false;
+      function currentX() {
+        const match = /translateX\((-?\d+(?:\.\d+)?)px\)/.exec(slide.style.transform || "");
+        if (match) return Number(match[1]);
+        return row.classList.contains("open") ? -ROW_SWIPE : 0;
+      }
+      function setX(x) {
+        const next = Math.max(-ROW_SWIPE, Math.min(0, x));
+        slide.style.transition = "none";
+        slide.style.transform = "translateX(" + next + "px)";
+      }
+      function settle() {
+        const x = currentX();
+        slide.style.transition = "";
+        slide.style.transform = "";
+        row.classList.toggle("open", x < -ROW_SWIPE / 2);
+      }
+      function onMove(x, y, event) {
+        if (!tracking || rowDrag) return;
+        const dx = x - startX;
+        const dy = y - startY;
+        if (!horizontal) {
+          if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+          if (Math.abs(dy) >= Math.abs(dx)) {
+            tracking = false;
+            return;
+          }
+          horizontal = true;
+          closeRowSwipes(row);
+        }
+        if (event && event.cancelable) event.preventDefault();
+        const base = row.classList.contains("open") ? -ROW_SWIPE : 0;
+        setX(base + (x - lastX) + (currentX() - base));
+        lastX = x;
+      }
+      function onEnd() {
+        if (!tracking) return;
+        tracking = false;
+        if (horizontal) settle();
+        horizontal = false;
+      }
+      slide.addEventListener("touchstart", (e) => {
+        if (e.touches.length !== 1 || e.target.closest(".rank-handle") || rowDrag) return;
+        const t = e.touches[0];
+        startX = t.clientX;
+        startY = t.clientY;
+        lastX = t.clientX;
+        tracking = true;
+        horizontal = false;
+        window.addEventListener("touchmove", onTouchMove, { passive: false });
+        window.addEventListener("touchend", onTouchEnd);
+        window.addEventListener("touchcancel", onTouchEnd);
+      }, { passive: true });
+      function onTouchMove(e) {
+        const t = e.touches[0];
+        if (t) onMove(t.clientX, t.clientY, e);
+      }
+      function onTouchEnd() {
+        window.removeEventListener("touchmove", onTouchMove);
+        window.removeEventListener("touchend", onTouchEnd);
+        window.removeEventListener("touchcancel", onTouchEnd);
+        onEnd();
+      }
+      slide.addEventListener("pointerdown", (e) => {
+        if (e.pointerType === "touch" || e.button !== 0) return;
+        if (e.target.closest(".rank-handle") || rowDrag) return;
+        startX = e.clientX;
+        startY = e.clientY;
+        lastX = e.clientX;
+        tracking = true;
+        horizontal = false;
+        window.addEventListener("pointermove", onPointerMove);
+        window.addEventListener("pointerup", onPointerEnd);
+        window.addEventListener("pointercancel", onPointerEnd);
+      });
+      function onPointerMove(e) {
+        if (e.pointerType === "touch") return;
+        onMove(e.clientX, e.clientY, e);
+      }
+      function onPointerEnd(e) {
+        if (e.pointerType === "touch") return;
+        window.removeEventListener("pointermove", onPointerMove);
+        window.removeEventListener("pointerup", onPointerEnd);
+        window.removeEventListener("pointercancel", onPointerEnd);
+        onEnd();
+      }
+    }
+    function liftRankRow(d) {
+      closeRowSwipes();
+      const row = d.row;
+      const list = d.list;
+      const rect = row.getBoundingClientRect();
+      const holdLeft = row.offsetLeft;
+      const holdTop = row.offsetTop;
+      const holdWidth = row.offsetWidth;
+      const holdHeight = row.offsetHeight;
+      const placeholder = document.createElement("div");
+      placeholder.className = "rank-row slot";
+      placeholder.setAttribute("aria-hidden", "true");
+      list.insertBefore(placeholder, row);
+      row.style.left = holdLeft + "px";
+      row.style.top = holdTop + "px";
+      row.style.width = holdWidth + "px";
+      row.style.height = holdHeight + "px";
+      row.classList.add("dragging-source");
+      const ghost = row.cloneNode(true);
+      ghost.classList.remove("dragging-source");
+      ghost.classList.add("lifted");
+      ghost.setAttribute("aria-hidden", "true");
+      const sources = row.querySelectorAll("textarea");
+      ghost.querySelectorAll("textarea").forEach((el, i) => {
+        el.value = sources[i] ? sources[i].value : "";
+        el.readOnly = true;
+      });
+      const block = row.closest(".rank-block");
+      if (block) {
+        ghost.style.background = block.style.background;
+        ghost.style.color = block.style.color;
+      }
+      ghost.style.left = rect.left + "px";
+      ghost.style.top = rect.top + "px";
+      ghost.style.width = rect.width + "px";
+      ghost.style.height = rect.height + "px";
+      document.body.appendChild(ghost);
+      list.classList.add("reordering");
+      d.placeholder = placeholder;
+      d.ghost = ghost;
+      d.lifted = true;
+      const slots = [...list.querySelectorAll(".rank-row:not(.dragging-source)")];
+      d.mids = slots.map((el) => {
+        const r = el.getBoundingClientRect();
+        return r.top + r.height / 2;
+      });
+      try { if (navigator.vibrate) navigator.vibrate(12); } catch (err) {}
+      placeDraggedRow(d);
+    }
+    function placeDraggedRow(d) {
+      const dx = d.lastX - d.startX;
+      const dy = d.lastY - d.startY;
+      d.ghost.style.transform = "translate3d(" + dx + "px, " + dy + "px, 0) scale(1.04)";
+      const ghostBox = d.ghost.getBoundingClientRect();
+      const center = ghostBox.top + ghostBox.height / 2;
+      let index = 0;
+      let best = Infinity;
+      for (let i = 0; i < d.mids.length; i++) {
+        const dist = Math.abs(center - d.mids[i]);
+        if (dist < best) {
+          best = dist;
+          index = i;
+        }
+      }
+      const items = [...d.list.querySelectorAll(".rank-row:not(.dragging-source)")];
+      if (items.indexOf(d.placeholder) === index) return;
+      const others = items.filter((el) => el !== d.placeholder);
+      const before = new Map(others.map((el) => [el, el.getBoundingClientRect().top]));
+      const ref = others[index] || null;
+      if (ref) d.list.insertBefore(d.placeholder, ref);
+      else d.list.appendChild(d.placeholder);
+      others.forEach((el) => {
+        const shift = before.get(el) - el.getBoundingClientRect().top;
+        if (Math.abs(shift) < 0.5) return;
+        el.style.transition = "none";
+        el.style.transform = "translate3d(0, " + shift + "px, 0)";
+        void el.offsetWidth;
+        el.style.transition = "transform 220ms cubic-bezier(0.22, 0.9, 0.24, 1)";
+        el.style.transform = "translate3d(0, 0, 0)";
+      });
+    }
+    function finishRowDrag() {
+      const d = rowDrag;
+      if (!d || d.finishing) return;
+      d.finishing = true;
+      disarmRowDrag();
+      if (!d.lifted) {
+        rowDrag = null;
+        return;
+      }
+      const dest = d.placeholder.getBoundingClientRect();
+      const ghost = d.ghost;
+      const visual = ghost.getBoundingClientRect();
+      ghost.style.transition = "none";
+      ghost.style.transform = "none";
+      ghost.style.left = visual.left + "px";
+      ghost.style.top = visual.top + "px";
+      ghost.style.width = visual.width + "px";
+      ghost.style.height = visual.height + "px";
+      void ghost.offsetWidth;
+      ghost.style.transition = "left 200ms cubic-bezier(0.22, 0.9, 0.24, 1), top 200ms cubic-bezier(0.22, 0.9, 0.24, 1), width 200ms cubic-bezier(0.22, 0.9, 0.24, 1), height 200ms cubic-bezier(0.22, 0.9, 0.24, 1)";
+      ghost.style.left = dest.left + "px";
+      ghost.style.top = dest.top + "px";
+      ghost.style.width = dest.width + "px";
+      ghost.style.height = dest.height + "px";
+      window.setTimeout(() => settleRowDrag(d), 230);
+    }
+    function settleRowDrag(d) {
+      const row = d.row;
+      const list = d.list;
+      if (d.placeholder && d.placeholder.parentNode === list) {
+        list.insertBefore(row, d.placeholder);
+        d.placeholder.remove();
+      }
+      row.classList.remove("dragging-source");
+      row.style.left = "";
+      row.style.top = "";
+      row.style.width = "";
+      row.style.height = "";
+      if (d.ghost && d.ghost.parentNode) d.ghost.remove();
+      list.classList.remove("reordering");
+      [...list.querySelectorAll(".rank-row")].forEach((el) => {
+        el.style.transition = "none";
+        el.style.transform = "";
+      });
+      void list.offsetWidth;
+      [...list.querySelectorAll(".rank-row")].forEach((el) => {
+        el.style.transition = "";
+      });
+      commitRank(list);
+      if (rowDrag === d) rowDrag = null;
+    }
+    function commitRank(list) {
+      const key = list.dataset.block;
+      const page = current();
+      if (!page.blocks || !page.blocks[key]) return;
+      const rows = [...list.querySelectorAll(".rank-row:not(.slot)")];
+      page.blocks[key] = normalizeRows(rows.map((row, i) => {
+        const handle = row.querySelector(".rank-handle");
+        if (handle) {
+          handle.textContent = NUM_LABELS[i];
+          handle.setAttribute("aria-label", "按住拖动，" + NUM_LABELS[i]);
+        }
+        const area = row.querySelector("textarea");
+        const block = RANK_BLOCKS.find((item) => item.key === key);
+        if (area) area.setAttribute("aria-label", (block ? block.label : "") + "，" + NUM_LABELS[i]);
+        return area ? area.value : "";
+      }));
+      save();
+    }
+    function beginRowGesture(row, x, y, pointerType, pointerId) {
+      if (rowDrag) return false;
+      const list = row.closest(".rank-list");
+      if (!list) return false;
+      const sel = window.getSelection && window.getSelection();
+      if (sel && sel.removeAllRanges) sel.removeAllRanges();
+      rowDrag = {
+        row,
+        list,
+        pointerType,
+        pointerId,
+        startX: x,
+        startY: y,
+        lastX: x,
+        lastY: y,
+        lifted: false,
+        finishing: false
+      };
+      return true;
+    }
+    function bindRankHandle(handle) {
+      const row = handle.parentElement;
+      handle.addEventListener("selectstart", (e) => e.preventDefault());
+      handle.addEventListener("contextmenu", (e) => e.preventDefault());
+      handle.addEventListener("dragstart", (e) => e.preventDefault());
+      handle.addEventListener("touchstart", (e) => {
+        if (e.touches.length !== 1) return;
+        const t = e.touches[0];
+        if (!beginRowGesture(row, t.clientX, t.clientY, "touch", null)) return;
+        window.addEventListener("touchmove", onRowTouchMove, { passive: false });
+        window.addEventListener("touchend", onRowTouchEnd);
+        window.addEventListener("touchcancel", onRowTouchEnd);
+      }, { passive: true });
+      handle.addEventListener("pointerdown", (e) => {
+        if (e.pointerType === "touch") return;
+        if (e.button !== 0) return;
+        if (!beginRowGesture(row, e.clientX, e.clientY, "mouse", e.pointerId)) return;
+        window.addEventListener("pointermove", onRowPointerMove);
+        window.addEventListener("pointerup", onRowPointerUp);
+        window.addEventListener("pointercancel", onRowPointerUp);
+        try { handle.setPointerCapture(e.pointerId); } catch (err) {}
+      });
     }
     let detailKey = null;
     const detailView = document.getElementById("detailView");
@@ -577,7 +2117,7 @@
       detailText.value = page.bars[key] || "";
       const i = BARS.findIndex((b) => b.key === key);
       detailText.style.background = shade(page.color, -0.06 * Math.max(0, i));
-      detailText.style.color = page.ink;
+      detailText.style.color = "#fffaf3";
       detailView.classList.add("open");
       detailText.focus();
     }
@@ -606,14 +2146,15 @@
     titleInput.addEventListener("input", () => {
       current().title = titleInput.value;
       save();
-      const active = tabs.querySelector(".tab.on");
+      const active = document.querySelector("#dock .tab.on .tab-label");
       if (active) active.textContent = titleInput.value || "未命名";
     });
 
     let touchX = 0;
     let touchY = 0;
     board.addEventListener("touchstart", (e) => {
-      if (e.target.closest("textarea")) { touchX = 0; return; }
+      const origin = e.target && e.target.nodeType === 1 ? e.target : (e.target && e.target.parentElement);
+      if (origin && origin.closest("textarea, .rank-handle, .rank-edge")) { touchX = 0; return; }
       touchX = e.changedTouches[0].clientX;
       touchY = e.changedTouches[0].clientY;
     }, { passive: true });
@@ -627,6 +2168,8 @@
     }, { passive: true });
 
     function openAdd() {
+      setDeleteMode(false);
+      closeDeleteConfirm();
       document.getElementById("newTitle").value = "";
       newColor = COLORS[state.pages.length % COLORS.length].hex;
       paintColors();
@@ -635,8 +2178,42 @@
       document.getElementById("newTitle").focus();
     }
     function closeAdd() {
-      mask.classList.remove("open");
       addSheet.classList.remove("open");
+      if (!deleteSheet.classList.contains("open")) mask.classList.remove("open");
+    }
+    let pendingDeleteId = null;
+    const deleteSheet = document.getElementById("deleteSheet");
+    function askDelete(id) {
+      if (state.pages.length <= 1) {
+        setDeleteMode(true);
+        return;
+      }
+      const page = state.pages.find((p) => p.id === id);
+      if (!page) return;
+      pendingDeleteId = id;
+      document.getElementById("deleteCopy").textContent = "删除「" + (page.title || "未命名") + "」？这一页里写的字会一起去掉。";
+      mask.classList.add("open");
+      deleteSheet.classList.add("open");
+    }
+    function closeDeleteConfirm() {
+      pendingDeleteId = null;
+      deleteSheet.classList.remove("open");
+      if (!addSheet.classList.contains("open")) mask.classList.remove("open");
+    }
+    function removePage(id) {
+      if (state.pages.length <= 1) return;
+      const idx = state.pages.findIndex((p) => p.id === id);
+      if (idx < 0) return;
+      const page = state.pages[idx];
+      if (page.id === TOMORROW_ID || page.kind === "ranked") state.tomorrowDismissed = true;
+      state.pages.splice(idx, 1);
+      if (!state.pages.some((p) => p.id === state.activeId)) {
+        state.activeId = state.pages[Math.max(0, idx - 1)].id;
+      }
+      if (state.pages.length <= 1) setDeleteMode(false);
+      save();
+      boardMode = "";
+      paint();
     }
     function paintColors() {
       const box = document.getElementById("colorChoices");
@@ -656,7 +2233,23 @@
     }
     document.getElementById("addBtn").addEventListener("click", openAdd);
     document.getElementById("cancelAdd").addEventListener("click", closeAdd);
-    mask.addEventListener("click", closeAdd);
+    document.getElementById("cancelDelete").addEventListener("click", closeDeleteConfirm);
+    document.getElementById("confirmDelete").addEventListener("click", () => {
+      const id = pendingDeleteId;
+      closeDeleteConfirm();
+      if (id) removePage(id);
+    });
+    mask.addEventListener("click", () => {
+      closeAdd();
+      closeDeleteConfirm();
+    });
+    document.addEventListener("pointerdown", (e) => {
+      if (!deleteMode) return;
+      const origin = e.target && e.target.nodeType === 1 ? e.target : (e.target && e.target.parentElement);
+      if (!origin) return;
+      if (origin.closest(".tab, .tab-delete, #addBtn, #deleteSheet, #mask, #addSheet")) return;
+      setDeleteMode(false);
+    });
     document.getElementById("createPage").addEventListener("click", () => {
       const page = makePage({
         title: document.getElementById("newTitle").value.trim() || "新的一页",
@@ -687,6 +2280,26 @@
       const get = (type) => parts.find((p) => p.type === type).value;
       return get("year") + "-" + get("month") + "-" + get("day") + " " + get("hour") + ":" + get("minute");
     }
+    function backupBoundary() {
+      const labels = [
+        "编号",
+        "颜色",
+        "版式",
+        "目标",
+        "如何达到此目标",
+        "多久达到此目标",
+        "达到此目标的策略有什么",
+        "会遇到哪些问题，如何解决[？?]"
+      ];
+      function addRankLabels(prefix, nums) {
+        nums.forEach((num) => labels.push(prefix + "·" + num));
+      }
+      addRankLabels("今日做", NUM_LABELS);
+      addRankLabels("明日做", NUM_LABELS);
+      addRankLabels("明日做", OLD_NUM_LABELS);
+      addRankLabels("重点排序", OLD_NUM_LABELS);
+      return labels.join("|");
+    }
     function formatBackup() {
       const lines = ["目标板备份", "导出时间：" + shanghaiStamp(Date.now()) + "（北京时间）", ""];
       state.pages.forEach((p, i) => {
@@ -694,32 +2307,68 @@
         lines.push("【" + (p.title || "未命名") + "】");
         lines.push("编号：" + p.id);
         lines.push("颜色：" + p.color);
-        BARS.forEach((bar) => {
-          lines.push(bar.label + "：" + String(p.bars[bar.key] || "").replace(/\n/g, "\n"));
-        });
+        if (p.kind === "ranked") {
+          lines.push("版式：双栏排序");
+          const blocks = p.blocks || {};
+          RANK_BLOCKS.forEach((block) => {
+            const rows = normalizeRows(blocks[block.key]);
+            NUM_LABELS.forEach((num, idx) => {
+              lines.push(block.label + "·" + num + "：" + String(rows[idx] || ""));
+            });
+          });
+        } else {
+          BARS.forEach((bar) => {
+            lines.push(bar.label + "：" + String((p.bars && p.bars[bar.key]) || ""));
+          });
+        }
       });
       return lines.join("\n") + "\n";
     }
     function parseBackup(text) {
       const src = String(text || "").replace(/^\uFEFF/, "").replace(/\r\n/g, "\n");
       const chunks = src.split(/\n(?=【)/);
+      const boundary = backupBoundary();
       const pages = [];
       chunks.forEach((chunk) => {
         const titleM = chunk.match(/【([^】]*)】/);
         if (!titleM) return;
-        const page = makePage({ title: titleM[1].trim() || "未命名" });
         const idM = chunk.match(/编号：([^\n]+)/);
-        if (idM) page.id = idM[1].trim();
+        const id = idM ? idM[1].trim() : "";
+        const isRanked = id === TOMORROW_ID || /(?:^|\n)版式：双栏排序\s*(?:\n|$)/.test(chunk);
+        const page = makePage({
+          title: titleM[1].trim() || "未命名",
+          id: isRanked ? TOMORROW_ID : (id || undefined)
+        });
+        if (!isRanked && id) page.id = id;
         const colorM = chunk.match(/颜色：([#A-Fa-f0-9]{7})/);
         if (colorM) {
           page.color = colorM[1];
           page.ink = inkFor(page.color);
         }
         BARS.forEach((bar) => {
-          const re = new RegExp(bar.label.replace(/[？?]/g, "[？?]") + "：([\\s\\S]*?)(?=\\n(?:编号|颜色|目标|如何达到此目标|多久达到此目标|达到此目标的策略有什么|会遇到哪些问题，如何解决[？?])：|\\n【|$)");
+          const re = new RegExp(bar.label.replace(/[？?]/g, "[？?]") + "：([\\s\\S]*?)(?=\\n(?:" + boundary + ")：|\\n【|$)");
           const m = chunk.match(re);
           page.bars[bar.key] = m ? m[1].trim() : "";
         });
+        if (isRanked) {
+          page.kind = "ranked";
+          page.id = TOMORROW_ID;
+          const readRows = (prefix, nums) => nums.map((num) => {
+            const label = prefix + "·" + num;
+            const re = new RegExp(label + "：([\\s\\S]*?)(?=\\n(?:" + boundary + ")：|\\n【|$)");
+            const m = chunk.match(re);
+            return m ? m[1].trim() : null;
+          });
+          const coalesce = (primary, fallback) => {
+            if (primary.some((value) => value != null)) return primary.map((value) => value || "");
+            if (fallback.some((value) => value != null)) return fallback.map((value) => value || "");
+            return NUM_LABELS.map(() => "");
+          };
+          page.blocks = {
+            do: coalesce(readRows("今日做", NUM_LABELS), readRows("明日做", OLD_NUM_LABELS)),
+            rank: coalesce(readRows("明日做", NUM_LABELS), readRows("重点排序", OLD_NUM_LABELS))
+          };
+        }
         pages.push(page);
       });
       return pages;
@@ -731,13 +2380,23 @@
           prev.title = p.title || prev.title;
           prev.color = p.color || prev.color;
           prev.ink = inkFor(prev.color);
+          if (p.kind === "ranked") {
+            prev.kind = "ranked";
+            prev.blocks = {
+              do: normalizeRows(p.blocks && p.blocks.do),
+              rank: normalizeRows(p.blocks && p.blocks.rank)
+            };
+          }
           prev.bars = Object.assign(emptyBars(), prev.bars, p.bars);
         } else {
           state.pages.push(p);
         }
       });
+      if (pages.some((p) => p.id === TOMORROW_ID || p.kind === "ranked")) state.tomorrowDismissed = false;
+      ensureTomorrow(state);
       if (!state.pages.some((p) => p.id === state.activeId)) state.activeId = state.pages[0].id;
       save();
+      boardMode = "";
       paint();
     }
     document.getElementById("exportBtn").addEventListener("click", async () => {
@@ -819,9 +2478,40 @@
       }
     });
 
-    if (!localStorage.getItem(KEY)) save();
-    buildBoard();
+    function liftHostMarks() {
+      const hits = [];
+      document.querySelectorAll("a, div, span, p").forEach((el) => {
+        if (el.closest("header, main, nav, .sheet, .menu, .detail, .mask")) return;
+        const text = (el.innerText || el.textContent || "").replace(/\s+/g, " ").trim();
+        if (!text || text.length > 80) return;
+        if (!/Report abuse|Published with|deed\.page/i.test(text)) return;
+        hits.push(el);
+      });
+      const leaves = hits.filter((el) => !hits.some((other) => other !== el && el.contains(other)));
+      leaves.forEach((el, i) => {
+        el.style.setProperty("position", "fixed", "important");
+        el.style.setProperty("top", (6 + i * 18) + "px", "important");
+        el.style.setProperty("bottom", "auto", "important");
+        el.style.setProperty("left", "8px", "important");
+        el.style.setProperty("right", "auto", "important");
+        el.style.setProperty("z-index", "8", "important");
+      });
+    }
+    if (migrated || !localStorage.getItem(KEY)) save();
     paint();
+    armDateClock();
+    setInterval(refreshDates, 60000);
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") refreshDates();
+    });
+    liftHostMarks();
+    if (window.MutationObserver && document.body) {
+      let liftTimer = 0;
+      new MutationObserver(() => {
+        clearTimeout(liftTimer);
+        liftTimer = setTimeout(liftHostMarks, 50);
+      }).observe(document.body, { childList: true, subtree: true });
+    }
   </script>
 </body>
 </html>
