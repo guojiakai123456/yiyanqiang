@@ -274,6 +274,11 @@
       padding: 6px 8px;
       border-radius: 10px;
       background: rgba(255, 250, 243, 0.24);
+      /* Light from the top-left; the shadow falls down-right at 45 degrees. */
+      box-shadow:
+        2px 2px 2px rgba(16, 10, 8, 0.46),
+        inset 1px 1px 0 rgba(255, 250, 243, 0.5),
+        inset -2px -2px 3px rgba(16, 10, 8, 0.32);
       overflow-y: auto;
       -webkit-overflow-scrolling: touch;
       touch-action: pan-y;
