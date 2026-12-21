@@ -129,6 +129,10 @@
       color: #fffaf3 !important;
       box-shadow: inset 0 0 0 1.5px rgba(212, 175, 55, 0.7);
     }
+    .band.goal-band .tile {
+      flex: 0 0 calc((100% - 10px) / 3);
+      width: calc((100% - 10px) / 3);
+    }
     .band-head {
       display: flex;
       align-items: baseline;
@@ -1459,7 +1463,8 @@
         bindBandDrag(head, band);
         bindBandRowScroll(row);
         group.forEach((n) => row.appendChild(makeTile(n)));
-        for (let i = group.length; i < 6; i++) {
+        const slots = meta.id === "目标" ? 3 : 6;
+        for (let i = group.length; i < slots; i++) {
           const empty = document.createElement("div");
           empty.className = "tile empty";
           empty.style.boxShadow = "inset 0 0 0 1.5px " + (meta.id === "目标" ? "rgba(212,175,55,0.7)" : (meta.ink === "#1a1714" ? "rgba(26,23,20,0.35)" : "rgba(255,250,243,0.4)"));
