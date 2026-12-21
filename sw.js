@@ -1,4 +1,4 @@
-const CACHE = "yiyanqiang-v21";
+const CACHE = "yiyanqiang-v22";
 const ASSETS = [
   "./",
   "./index.html",
