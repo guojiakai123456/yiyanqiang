@@ -128,7 +128,17 @@
       font-size: 0.92rem;
       letter-spacing: 0.04em;
       touch-action: none;
-      cursor: ew-resize;
+      cursor: grab;
+      -webkit-user-select: none;
+      user-select: none;
+      -webkit-touch-callout: none;
+    }
+    .band-head:active { cursor: grabbing; }
+    .band-head span {
+      -webkit-user-select: none;
+      user-select: none;
+      -webkit-touch-callout: none;
+      pointer-events: none;
     }
     .band-head button, .list-back {
       appearance: none;
@@ -152,12 +162,41 @@
       -webkit-overflow-scrolling: touch;
       overscroll-behavior-x: none;
       scrollbar-width: none;
+      touch-action: pan-x;
     }
     .band-row.reordering {
       scroll-snap-type: none;
       touch-action: none;
     }
     .band-row::-webkit-scrollbar { display: none; }
+    .band.dragging-source {
+      display: none !important;
+    }
+    .band.slot {
+      pointer-events: none;
+      opacity: 0.32;
+    }
+    .band.lifted {
+      position: fixed;
+      z-index: 8;
+      margin: 0;
+      flex: none;
+      min-height: 0;
+      pointer-events: none;
+      transition: none;
+      transform-origin: center center;
+      box-shadow: 0 18px 40px rgba(20, 16, 12, 0.38), 0 6px 14px rgba(20, 16, 12, 0.22);
+      will-change: transform;
+    }
+    .wall.reordering-bands .band:not(.lifted) {
+      transition: transform 220ms cubic-bezier(0.22, 0.9, 0.24, 1);
+    }
+    body.band-dragging,
+    body.band-dragging * {
+      -webkit-user-select: none !important;
+      user-select: none !important;
+      -webkit-touch-callout: none !important;
+    }
     .tile {
       position: relative;
       appearance: none;
@@ -620,6 +659,7 @@
 
   <script>
     const KEY = "yiyanqiang.v1";
+    const BAND_KEY = "yiyanqiang.bands.v1";
     const PALETTE = [
       "#C45C26", "#2F5D50", "#3D4F7C", "#B33B5A",
       "#C9A227", "#5B4B8A", "#3E6B48", "#A65D4E",
@@ -686,6 +726,40 @@
     function persist() {
       localStorage.setItem(KEY, JSON.stringify(notes));
     }
+    function defaultBandOrder() {
+      return CATS.map((c) => c.id);
+    }
+    function loadBandOrder() {
+      try {
+        const raw = localStorage.getItem(BAND_KEY);
+        const data = raw ? JSON.parse(raw) : null;
+        if (!Array.isArray(data)) return defaultBandOrder();
+        const seen = new Set();
+        const out = [];
+        data.forEach((id) => {
+          if (isCat(id) && !seen.has(id)) {
+            seen.add(id);
+            out.push(id);
+          }
+        });
+        CATS.forEach((c) => {
+          if (!seen.has(c.id)) out.push(c.id);
+        });
+        return out;
+      } catch {
+        return defaultBandOrder();
+      }
+    }
+    function persistBandOrder(ids) {
+      localStorage.setItem(BAND_KEY, JSON.stringify(ids && ids.length ? ids : defaultBandOrder()));
+    }
+    function currentBandIds() {
+      return [...wall.querySelectorAll(".band[data-cat]:not(.slot):not(.lifted)")].map((el) => el.dataset.cat);
+    }
+    function orderedCats() {
+      const map = new Map(CATS.map((c) => [c.id, c]));
+      return loadBandOrder().map((id) => map.get(id)).filter(Boolean);
+    }
     function uid() {
       return Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
     }
@@ -725,24 +799,58 @@
         return (b.createdAt || 0) - (a.createdAt || 0);
       });
     }
-    function bindBandScroll(head, row) {
+    function bindBandRowScroll(row) {
       let active = false;
       let startX = 0;
       let startScroll = 0;
-      head.addEventListener("pointerdown", (e) => {
-        if (e.pointerType === "mouse" && e.button !== 0) return;
+      let moved = false;
+      const canStart = (target) => {
+        if (tileDrag || bandDrag) return false;
+        if (target && target.closest && target.closest(".tile:not(.empty)")) return false;
+        return true;
+      };
+      row.addEventListener("touchstart", (e) => {
+        if (e.touches.length !== 1) return;
+        if (!canStart(e.target)) return;
         active = true;
+        moved = false;
+        startX = e.touches[0].clientX;
+        startScroll = row.scrollLeft;
+      }, { passive: true });
+      row.addEventListener("touchmove", (e) => {
+        if (!active) return;
+        const t = e.touches[0];
+        if (!t) return;
+        const dx = t.clientX - startX;
+        if (Math.abs(dx) > 4) moved = true;
+        if (moved && e.cancelable) e.preventDefault();
+        row.scrollLeft = startScroll - dx;
+      }, { passive: false });
+      const endTouch = () => { active = false; };
+      row.addEventListener("touchend", endTouch);
+      row.addEventListener("touchcancel", endTouch);
+      row.addEventListener("pointerdown", (e) => {
+        if (e.pointerType === "touch") return;
+        if (e.button !== 0) return;
+        if (!canStart(e.target)) return;
+        active = true;
+        moved = false;
         startX = e.clientX;
         startScroll = row.scrollLeft;
-        try { head.setPointerCapture(e.pointerId); } catch {}
+        try { row.setPointerCapture(e.pointerId); } catch {}
       });
-      head.addEventListener("pointermove", (e) => {
-        if (!active) return;
-        row.scrollLeft = startScroll - (e.clientX - startX);
+      row.addEventListener("pointermove", (e) => {
+        if (!active || e.pointerType === "touch") return;
+        const dx = e.clientX - startX;
+        if (Math.abs(dx) > 4) moved = true;
+        row.scrollLeft = startScroll - dx;
       });
-      const end = () => { active = false; };
-      head.addEventListener("pointerup", end);
-      head.addEventListener("pointercancel", end);
+      const endPointer = (e) => {
+        if (e.pointerType === "touch") return;
+        active = false;
+      };
+      row.addEventListener("pointerup", endPointer);
+      row.addEventListener("pointercancel", endPointer);
     }
     function commitBandOrder(row) {
       const ids = [...row.querySelectorAll(".tile:not(.empty):not(.slot):not(.dragging-source)")]
@@ -762,6 +870,7 @@
       } catch (err) {}
     }
     let tileDrag = null;
+    let bandDrag = null;
     function disarmDragListeners() {
       window.removeEventListener("touchmove", onDragTouchMove);
       window.removeEventListener("touchend", onDragTouchEnd);
@@ -770,14 +879,47 @@
       window.removeEventListener("pointerup", onDragPointerUp);
       window.removeEventListener("pointercancel", onDragPointerUp);
     }
+    function cancelTileGesture() {
+      if (tileDrag && tileDrag.holdTimer) {
+        clearTimeout(tileDrag.holdTimer);
+        tileDrag.holdTimer = null;
+      }
+      disarmDragListeners();
+      tileDrag = null;
+    }
     function onDragTouchMove(e) {
       if (!tileDrag || tileDrag.pointerType !== "touch") return;
-      if (e.cancelable) e.preventDefault();
       const t = e.touches[0];
+      if (!tileDrag.lifted && tileDrag.pendingScroll) {
+        if (!t) return;
+        const dx = t.clientX - tileDrag.startX;
+        const dy = t.clientY - tileDrag.startY;
+        if (Math.hypot(dx, dy) < 8) return;
+        if (tileDrag.holdTimer) {
+          clearTimeout(tileDrag.holdTimer);
+          tileDrag.holdTimer = null;
+        }
+        tileDrag.scrolled = true;
+        tileDrag.btn._suppressClick = true;
+        swallowClick = true;
+        if (e.cancelable) e.preventDefault();
+        tileDrag.row.scrollLeft = tileDrag.startScroll - dx;
+        return;
+      }
+      if (e.cancelable) e.preventDefault();
       if (t) onDragMove(t.clientX, t.clientY);
     }
     function onDragTouchEnd(e) {
       if (!tileDrag || tileDrag.pointerType !== "touch") return;
+      if (tileDrag.holdTimer) {
+        clearTimeout(tileDrag.holdTimer);
+        tileDrag.holdTimer = null;
+      }
+      if (tileDrag.scrolled) {
+        if (e.cancelable) e.preventDefault();
+        cancelTileGesture();
+        return;
+      }
       if (tileDrag.lifted && e.cancelable) e.preventDefault();
       finishTileDrag();
     }
@@ -893,6 +1035,10 @@
       const d = tileDrag;
       if (!d || d.finishing) return;
       d.finishing = true;
+      if (d.holdTimer) {
+        clearTimeout(d.holdTimer);
+        d.holdTimer = null;
+      }
       disarmDragListeners();
       if (d.raf) cancelAnimationFrame(d.raf);
       if (!d.lifted) {
@@ -949,7 +1095,7 @@
       e.stopPropagation();
     }, true);
     function beginTileGesture(btn, x, y, pointerType, pointerId) {
-      if (tileDrag) return false;
+      if (tileDrag || bandDrag) return false;
       const row = btn.closest(".band-row");
       if (!row) return false;
       btn._suppressClick = false;
@@ -965,10 +1111,218 @@
         startY: y,
         lastX: x,
         lastY: y,
+        startScroll: row.scrollLeft,
+        pendingScroll: pointerType === "touch" && row.scrollWidth > row.clientWidth + 1,
+        scrolled: false,
+        holdTimer: null,
+        lifted: false,
+        finishing: false
+      };
+      if (tileDrag.pendingScroll) {
+        tileDrag.holdTimer = setTimeout(() => {
+          if (tileDrag && tileDrag.pendingScroll && !tileDrag.lifted && !tileDrag.scrolled) {
+            tileDrag.pendingScroll = false;
+            tileDrag.holdTimer = null;
+          }
+        }, 180);
+      }
+      return true;
+    }
+    function disarmBandListeners() {
+      window.removeEventListener("touchmove", onBandTouchMove);
+      window.removeEventListener("touchend", onBandTouchEnd);
+      window.removeEventListener("touchcancel", onBandTouchEnd);
+      window.removeEventListener("pointermove", onBandPointerMove);
+      window.removeEventListener("pointerup", onBandPointerUp);
+      window.removeEventListener("pointercancel", onBandPointerUp);
+    }
+    function onBandTouchMove(e) {
+      if (!bandDrag || bandDrag.pointerType !== "touch") return;
+      if (e.cancelable) e.preventDefault();
+      const t = e.touches[0];
+      if (t) onBandMove(t.clientX, t.clientY);
+    }
+    function onBandTouchEnd(e) {
+      if (!bandDrag || bandDrag.pointerType !== "touch") return;
+      if (bandDrag.lifted && e.cancelable) e.preventDefault();
+      finishBandDrag();
+    }
+    function onBandPointerMove(e) {
+      if (!bandDrag || bandDrag.pointerType !== "mouse") return;
+      if (e.pointerId !== bandDrag.pointerId) return;
+      e.preventDefault();
+      onBandMove(e.clientX, e.clientY);
+    }
+    function onBandPointerUp(e) {
+      if (!bandDrag || bandDrag.pointerType !== "mouse") return;
+      if (e.pointerId !== bandDrag.pointerId) return;
+      finishBandDrag();
+    }
+    function onBandMove(x, y) {
+      const d = bandDrag;
+      if (!d || d.finishing) return;
+      d.lastX = x;
+      d.lastY = y;
+      if (!d.lifted) {
+        if (Math.hypot(x - d.startX, y - d.startY) < 8) return;
+        liftBand(d);
+      }
+      placeDraggedBand(d);
+    }
+    function liftBand(d) {
+      const band = d.band;
+      const rect = band.getBoundingClientRect();
+      const placeholder = document.createElement("section");
+      placeholder.className = "band slot";
+      placeholder.setAttribute("aria-hidden", "true");
+      placeholder.style.background = band.style.background;
+      placeholder.style.color = band.style.color;
+      wall.insertBefore(placeholder, band);
+      band.classList.add("dragging-source");
+      const ghost = band.cloneNode(true);
+      ghost.classList.remove("dragging-source");
+      ghost.classList.add("lifted");
+      ghost.removeAttribute("data-cat");
+      ghost.removeAttribute("id");
+      ghost.setAttribute("aria-hidden", "true");
+      ghost.style.left = rect.left + "px";
+      ghost.style.top = rect.top + "px";
+      ghost.style.width = rect.width + "px";
+      ghost.style.height = rect.height + "px";
+      document.body.appendChild(ghost);
+      wall.classList.add("reordering-bands");
+      document.body.classList.add("band-dragging");
+      d.placeholder = placeholder;
+      d.ghost = ghost;
+      d.lifted = true;
+      swallowClick = true;
+      const sel = window.getSelection && window.getSelection();
+      if (sel && sel.removeAllRanges) sel.removeAllRanges();
+      const slots = [...wall.querySelectorAll(".band:not(.dragging-source)")];
+      d.mids = slots.map((el) => {
+        const box = el.getBoundingClientRect();
+        return box.top + box.height / 2;
+      });
+      pickupHaptic();
+      placeDraggedBand(d);
+    }
+    function placeDraggedBand(d) {
+      const dx = d.lastX - d.startX;
+      const dy = d.lastY - d.startY;
+      d.ghost.style.transform = "translate3d(" + dx + "px, " + dy + "px, 0) scale(1.03)";
+      const ghostBox = d.ghost.getBoundingClientRect();
+      const center = ghostBox.top + ghostBox.height / 2;
+      let index = d.mids.length - 1;
+      for (let i = 0; i < d.mids.length; i++) {
+        if (center < d.mids[i]) {
+          index = i;
+          break;
+        }
+      }
+      const items = [...wall.querySelectorAll(".band:not(.dragging-source)")];
+      if (items.indexOf(d.placeholder) === index) return;
+      const others = items.filter((el) => el !== d.placeholder);
+      const before = new Map(others.map((el) => [el, el.getBoundingClientRect().top]));
+      const ref = others[index] || null;
+      if (ref) wall.insertBefore(d.placeholder, ref);
+      else wall.appendChild(d.placeholder);
+      others.forEach((el) => {
+        const shift = before.get(el) - el.getBoundingClientRect().top;
+        if (Math.abs(shift) < 0.5) return;
+        el.style.transition = "none";
+        el.style.transform = "translate3d(0, " + shift + "px, 0)";
+        void el.offsetWidth;
+        el.style.transition = "transform 220ms cubic-bezier(0.22, 0.9, 0.24, 1)";
+        el.style.transform = "translate3d(0, 0, 0)";
+      });
+    }
+    function finishBandDrag() {
+      const d = bandDrag;
+      if (!d || d.finishing) return;
+      d.finishing = true;
+      disarmBandListeners();
+      if (!d.lifted) {
+        bandDrag = null;
+        return;
+      }
+      const dest = d.placeholder.getBoundingClientRect();
+      const ghost = d.ghost;
+      const visual = ghost.getBoundingClientRect();
+      ghost.style.transition = "none";
+      ghost.style.transform = "none";
+      ghost.style.left = visual.left + "px";
+      ghost.style.top = visual.top + "px";
+      ghost.style.width = visual.width + "px";
+      ghost.style.height = visual.height + "px";
+      void ghost.offsetWidth;
+      ghost.style.transition = "left 200ms cubic-bezier(0.22, 0.9, 0.24, 1), top 200ms cubic-bezier(0.22, 0.9, 0.24, 1), width 200ms cubic-bezier(0.22, 0.9, 0.24, 1), height 200ms cubic-bezier(0.22, 0.9, 0.24, 1)";
+      ghost.style.left = dest.left + "px";
+      ghost.style.top = dest.top + "px";
+      ghost.style.width = dest.width + "px";
+      ghost.style.height = dest.height + "px";
+      window.setTimeout(() => settleBandDrag(d), 230);
+    }
+    function settleBandDrag(d) {
+      const band = d.band;
+      if (d.placeholder && d.placeholder.parentNode === wall) {
+        wall.insertBefore(band, d.placeholder);
+        d.placeholder.remove();
+      }
+      band.classList.remove("dragging-source");
+      if (d.ghost && d.ghost.parentNode) d.ghost.remove();
+      wall.classList.remove("reordering-bands");
+      document.body.classList.remove("band-dragging");
+      [...wall.querySelectorAll(".band")].forEach((el) => {
+        el.style.transition = "none";
+        el.style.transform = "";
+      });
+      void wall.offsetWidth;
+      [...wall.querySelectorAll(".band")].forEach((el) => {
+        el.style.transition = "";
+      });
+      persistBandOrder(currentBandIds());
+      requestAnimationFrame(fitTiles);
+      if (bandDrag === d) bandDrag = null;
+    }
+    function beginBandGesture(band, x, y, pointerType, pointerId) {
+      if (bandDrag || tileDrag) return false;
+      swallowClick = false;
+      const sel = window.getSelection && window.getSelection();
+      if (sel && sel.removeAllRanges) sel.removeAllRanges();
+      bandDrag = {
+        band,
+        pointerType,
+        pointerId,
+        startX: x,
+        startY: y,
+        lastX: x,
+        lastY: y,
         lifted: false,
         finishing: false
       };
       return true;
+    }
+    function bindBandDrag(head, band) {
+      head.addEventListener("selectstart", (e) => e.preventDefault());
+      head.addEventListener("contextmenu", (e) => e.preventDefault());
+      head.addEventListener("dragstart", (e) => e.preventDefault());
+      head.addEventListener("touchstart", (e) => {
+        if (e.touches.length !== 1) return;
+        const t = e.touches[0];
+        if (!beginBandGesture(band, t.clientX, t.clientY, "touch", null)) return;
+        window.addEventListener("touchmove", onBandTouchMove, { passive: false });
+        window.addEventListener("touchend", onBandTouchEnd);
+        window.addEventListener("touchcancel", onBandTouchEnd);
+      }, { passive: true });
+      head.addEventListener("pointerdown", (e) => {
+        if (e.pointerType === "touch") return;
+        if (e.button !== 0) return;
+        if (!beginBandGesture(band, e.clientX, e.clientY, "mouse", e.pointerId)) return;
+        window.addEventListener("pointermove", onBandPointerMove);
+        window.addEventListener("pointerup", onBandPointerUp);
+        window.addEventListener("pointercancel", onBandPointerUp);
+        try { head.setPointerCapture(e.pointerId); } catch (err) {}
+      });
     }
     function paintCats(container, selected) {
       container.querySelectorAll("button").forEach((btn) => {
@@ -1072,10 +1426,11 @@
       }
       wall.innerHTML = "";
       wall.classList.remove("listing");
-      CATS.forEach((meta) => {
+      orderedCats().forEach((meta) => {
         const group = ranked(notes.filter((n) => catOf(n) === meta.id));
         const band = document.createElement("section");
         band.className = "band";
+        band.dataset.cat = meta.id;
         band.style.background = meta.color;
         band.style.color = meta.ink;
         const head = document.createElement("div");
@@ -1085,7 +1440,8 @@
         head.appendChild(name);
         const row = document.createElement("div");
         row.className = "band-row";
-        bindBandScroll(head, row);
+        bindBandDrag(head, band);
+        bindBandRowScroll(row);
         group.forEach((n) => row.appendChild(makeTile(n)));
         for (let i = group.length; i < 6; i++) {
           const empty = document.createElement("div");
